@@ -33,6 +33,7 @@ class LedgerStore extends ChangeNotifier {
   ArchiveFilter _archiveFilter = ArchiveFilter.closedClients;
   String _archiveSearch = '';
   ReportPeriod _reportPeriod = ReportPeriod.month;
+  DistrictSort _districtSort = DistrictSort.highestDebt;
 
   bool get loaded => _loaded;
   String get shopName => _shopName;
@@ -46,6 +47,7 @@ class LedgerStore extends ChangeNotifier {
   ArchiveFilter get archiveFilter => _archiveFilter;
   String get archiveSearch => _archiveSearch;
   ReportPeriod get reportPeriod => _reportPeriod;
+  DistrictSort get districtSort => _districtSort;
 
   List<Customer> get customers => List.unmodifiable(_customers);
   List<LedgerTransaction> get transactions => List.unmodifiable(_transactions);
@@ -335,6 +337,98 @@ class LedgerStore extends ChangeNotifier {
     return list;
   }
 
+  // ---- Districts / Settlements Grouping ----
+
+  List<DistrictSummary> get districtSummaries {
+    final grouped = <String, List<CustomerSummary>>{};
+    final displayByKey = <String, String>{};
+
+    for (final s in allSummaries) {
+      final key = s.customer.districtKey;
+      grouped.putIfAbsent(key, () => []).add(s);
+      // Preserve first clean human-readable casing (prefer non-all-lowercase if seen)
+      final candidate = s.customer.districtName;
+      if (!displayByKey.containsKey(key)) {
+        displayByKey[key] = candidate;
+      }
+    }
+
+    final list = grouped.entries.map((entry) {
+      final clients = List<CustomerSummary>.from(entry.value)
+        ..sort((a, b) {
+          final cmp = b.balance.compareTo(a.balance);
+          if (cmp != 0) return cmp;
+          return b.lastActivityAt.compareTo(a.lastActivityAt);
+        });
+
+      double outstanding = 0;
+      double issued = 0;
+      double paid = 0;
+      int activeCount = 0;
+      int closedCount = 0;
+      CustomerSummary? top;
+
+      for (final c in clients) {
+        issued += c.totalDebt;
+        paid += c.totalPaid;
+        if (c.isActiveDebtor) {
+          outstanding += c.balance;
+          activeCount++;
+          top ??= c;
+        } else if (c.isClosed) {
+          closedCount++;
+        }
+      }
+
+      return DistrictSummary(
+        key: entry.key,
+        name: displayByKey[entry.key] ?? DistrictFmt.unassignedLabel,
+        isUnassigned: entry.key == DistrictFmt.unassignedKey,
+        outstandingDebt: outstanding,
+        totalIssued: issued,
+        totalPaid: paid,
+        activeDebtorsCount: activeCount,
+        closedCustomersCount: closedCount,
+        clients: clients,
+        topDebtor: top,
+      );
+    }).toList();
+
+    list.sort((a, b) {
+      // Keep "Без района" neatly at the end when sorting by debt or debtors
+      if (a.isUnassigned != b.isUnassigned && _districtSort != DistrictSort.nameAsc) {
+        return a.isUnassigned ? 1 : -1;
+      }
+      switch (_districtSort) {
+        case DistrictSort.highestDebt:
+          final cmp = b.outstandingDebt.compareTo(a.outstandingDebt);
+          if (cmp != 0) return cmp;
+          return b.activeDebtorsCount.compareTo(a.activeDebtorsCount);
+        case DistrictSort.mostDebtors:
+          final cmp = b.activeDebtorsCount.compareTo(a.activeDebtorsCount);
+          if (cmp != 0) return cmp;
+          return b.outstandingDebt.compareTo(a.outstandingDebt);
+        case DistrictSort.nameAsc:
+          if (a.isUnassigned != b.isUnassigned) return a.isUnassigned ? 1 : -1;
+          return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      }
+    });
+
+    return list;
+  }
+
+  DistrictSummary? districtByKey(String key) {
+    for (final d in districtSummaries) {
+      if (d.key == key) return d;
+    }
+    return null;
+  }
+
+  List<String> get existingDistrictNames => districtSummaries
+      .where((d) => !d.isUnassigned)
+      .map((d) => d.name)
+      .toList();
+
   // ---- Period Reports (Week / Month / Year) ----
 
   PeriodReport buildPeriodReport(ReportPeriod period, {DateTime? reference}) {
@@ -592,6 +686,11 @@ class LedgerStore extends ChangeNotifier {
 
   void setReportPeriod(ReportPeriod period) {
     _reportPeriod = period;
+    notifyListeners();
+  }
+
+  void setDistrictSort(DistrictSort sort) {
+    _districtSort = sort;
     notifyListeners();
   }
 

@@ -262,11 +262,11 @@ Future<void> showFullGuideDialog(BuildContext context) {
   final p = context.palette;
   const steps = <(String, String)>[
     ('1. Записать долг', 'Нажмите «+ Долг». Имя и сумма обязательны, телефон, адрес и заметка — по желанию.'),
-    ('2. Один клиент — один архив', 'Если тот же человек снова возьмёт долг, введите его имя — запись добавится в общую историю с пересчётом остатка.'),
-    ('3. Погашение без ошибок', 'Нельзя погасить больше оставшегося долга (например, при долге 500 нельзя ввести 600). Когда долг стал 0, карточка автоматически переходит в «Архив → Закрытые».'),
-    ('4. Фильтры и поиск', 'Сортируйте по самому большому долгу, ищите по имени, телефону или адресу. Карточка «Топ» показывает самого крупного должника.'),
+    ('2. Районы и адреса', 'Люди с одинаковым адресом или населённым пунктом (до первой запятой) сами собираются в один раздел во вкладке «Районы».'),
+    ('3. Один клиент — один архив', 'Если тот же человек снова возьмёт долг, введите его имя — запись добавится в общую историю с пересчётом остатка.'),
+    ('4. Погашение без ошибок', 'Нельзя погасить больше оставшегося долга (например, при долге 500 нельзя ввести 600). Когда долг стал 0, карточка автоматически переходит в «Архив → Закрытые».'),
     ('5. Отчёты', 'Переключайте «Неделя», «Месяц» и «Год» — смотрите сколько выдано, сколько погашено и рейтинг должников.'),
-    ('6. Телефон и ПК', 'На телефоне вкладки внизу. На ПК — меню слева и двухпанельный режим: список клиентов слева, история выбранного клиента справа.'),
+    ('6. Телефон и ПК', 'На телефоне вкладки внизу. На ПК — меню слева и двухпанельный режим: список слева, детали справа.'),
   ];
 
   return showDialog<void>(
@@ -330,7 +330,7 @@ class HisoblyLogoMark extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: const Color(0xFF2B4C7E),
+        color: const Color(0xFF165A4C),
         borderRadius: BorderRadius.circular(size * 0.24),
       ),
       child: CustomPaint(painter: _ClassicLogoPainter()),
@@ -344,7 +344,7 @@ class _ClassicLogoPainter extends CustomPainter {
     final w = size.width;
     final h = size.height;
     final white = Paint()..color = Colors.white;
-    final navy = Paint()..color = const Color(0xFF2B4C7E);
+    final brand = Paint()..color = const Color(0xFF165A4C);
 
     canvas.drawRRect(
       RRect.fromRectAndRadius(
@@ -358,21 +358,21 @@ class _ClassicLogoPainter extends CustomPainter {
         Rect.fromLTWH(w * 0.35, h * 0.36, w * 0.3, h * 0.07),
         Radius.circular(w * 0.03),
       ),
-      navy,
+      brand,
     );
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromLTWH(w * 0.35, h * 0.5, w * 0.22, h * 0.06),
         Radius.circular(w * 0.03),
       ),
-      Paint()..color = const Color(0xFF1F7A52),
+      Paint()..color = const Color(0xFF1C7A54),
     );
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromLTWH(w * 0.35, h * 0.63, w * 0.16, h * 0.06),
         Radius.circular(w * 0.03),
       ),
-      Paint()..color = const Color(0xFFB63E34),
+      Paint()..color = const Color(0xFFB53D34),
     );
   }
 

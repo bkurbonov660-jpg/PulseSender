@@ -25,6 +25,15 @@ enum CustomerSort {
   final String label;
 }
 
+enum DistrictSort {
+  highestDebt('По сумме долга'),
+  mostDebtors('По числу должников'),
+  nameAsc('По алфавиту');
+
+  const DistrictSort(this.label);
+  final String label;
+}
+
 enum ArchiveFilter {
   closedClients('Закрытые'),
   all('Все операции'),
@@ -79,6 +88,16 @@ class Customer {
     required this.createdAt,
   });
 
+  /// Returns display name for this customer's district / settlement.
+  /// Extracts the segment before the first comma (e.g. "Бустон, дом 5" -> "Бустон"),
+  /// or returns the trimmed full address when no comma is present.
+  String get districtName => DistrictFmt.extractDisplay(address);
+
+  /// Normalized key for case/space-insensitive grouping (e.g. "Адрес Б" == " адрес   б ").
+  String get districtKey => DistrictFmt.normalizeKey(address);
+
+  bool get hasDistrict => districtKey != DistrictFmt.unassignedKey;
+
   Customer copyWith({
     String? name,
     String? phone,
@@ -115,6 +134,57 @@ class Customer {
     final t = v?.trim();
     return (t == null || t.isEmpty) ? null : t;
   }
+}
+
+class DistrictFmt {
+  static const String unassignedKey = '__unassigned__';
+  static const String unassignedLabel = 'Без района';
+
+  static String extractDisplay(String? address) {
+    final clean = (address ?? '').trim();
+    if (clean.isEmpty) return unassignedLabel;
+    final commaIdx = clean.indexOf(',');
+    final raw = (commaIdx > 0 ? clean.substring(0, commaIdx) : clean)
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    return raw.isEmpty ? unassignedLabel : raw;
+  }
+
+  static String normalizeKey(String? address) {
+    final display = extractDisplay(address);
+    if (display == unassignedLabel) return unassignedKey;
+    return display.toLowerCase();
+  }
+}
+
+class DistrictSummary {
+  final String key;
+  final String name;
+  final bool isUnassigned;
+  final double outstandingDebt;
+  final double totalIssued;
+  final double totalPaid;
+  final int activeDebtorsCount;
+  final int closedCustomersCount;
+  final List<CustomerSummary> clients;
+  final CustomerSummary? topDebtor;
+
+  const DistrictSummary({
+    required this.key,
+    required this.name,
+    required this.isUnassigned,
+    required this.outstandingDebt,
+    required this.totalIssued,
+    required this.totalPaid,
+    required this.activeDebtorsCount,
+    required this.closedCustomersCount,
+    required this.clients,
+    required this.topDebtor,
+  });
+
+  int get totalClients => clients.length;
+  double get repaidRatio =>
+      totalIssued > 0 ? (totalPaid / totalIssued).clamp(0.0, 1.0) : 0.0;
 }
 
 class LedgerTransaction {
@@ -259,23 +329,43 @@ class PeriodReport {
   int get totalOperations => debtCount + paymentCount;
 }
 
+/// Deterministic money & date formatter.
+/// Guarantees clean space-grouped integers and a crisp DOT decimal separator
+/// (e.g. "7.81 сом.", "492.19 сом.", "50 000 000 000 сом.") across all locales.
 class MoneyFmt {
-  static String format(double amount, CurrencyOption currency, {bool showSign = false}) {
-    final absVal = amount.abs();
-    final hasDecimals = (absVal - absVal.roundToDouble()).abs() > 0.009;
-    final formatter = NumberFormat(hasDecimals ? '#,##0.00' : '#,##0', 'ru_RU');
-    final numStr = formatter.format(absVal).replaceAll(',', ' ').replaceAll('\u00A0', ' ');
-    final sign = showSign
-        ? (amount > 0.009 ? '+' : (amount < -0.009 ? '−' : ''))
-        : (amount < -0.009 ? '−' : '');
-    return currency == CurrencyOption.usd ? '$sign${currency.symbol}$numStr' : '$sign$numStr ${currency.symbol}';
-  }
-
   static String shortNumber(double amount) {
     final absVal = amount.abs();
     final hasDecimals = (absVal - absVal.roundToDouble()).abs() > 0.009;
-    final formatter = NumberFormat(hasDecimals ? '#,##0.00' : '#,##0', 'ru_RU');
-    return formatter.format(absVal).replaceAll(',', ' ').replaceAll('\u00A0', ' ');
+    final fixed = hasDecimals ? absVal.toStringAsFixed(2) : absVal.round().toString();
+    final parts = fixed.split('.');
+    final intPart = parts[0];
+    final buf = StringBuffer();
+    for (var i = 0; i < intPart.length; i++) {
+      if (i > 0 && (intPart.length - i) % 3 == 0) {
+        buf.write(' ');
+      }
+      buf.write(intPart[i]);
+    }
+    if (parts.length > 1) {
+      var frac = parts[1];
+      // Trim trailing zero only for clean .5 instead of .50? Keep 2 digits like 62.50 / 7.81
+      // per Stripe & banking convention for consistent decimal alignment!
+      if (frac != '00') {
+        buf.write('.');
+        buf.write(frac);
+      }
+    }
+    return buf.toString();
+  }
+
+  static String format(double amount, CurrencyOption currency, {bool showSign = false}) {
+    final numStr = shortNumber(amount);
+    final sign = showSign
+        ? (amount > 0.009 ? '+' : (amount < -0.009 ? '−' : ''))
+        : (amount < -0.009 ? '−' : '');
+    return currency == CurrencyOption.usd
+        ? '$sign${currency.symbol}$numStr'
+        : '$sign$numStr ${currency.symbol}';
   }
 
   static String inputNumber(double amount) {
@@ -293,7 +383,7 @@ class MoneyFmt {
     if (diff == 0) return 'Сегодня';
     if (diff == 1) return 'Вчера';
     if (dt.year == now.year) {
-      return DateFormat('d MMMM', 'ru_RU').format(dt);
+      return DateFormat('d MMM', 'ru_RU').format(dt);
     }
     return DateFormat('d MMM yyyy', 'ru_RU').format(dt);
   }

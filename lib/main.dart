@@ -1,6 +1,7 @@
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'screens/archive_screen.dart';
+import 'screens/districts_screen.dart';
 import 'screens/ledger_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/stats_screen.dart';
@@ -54,9 +55,10 @@ class _AdaptiveShellState extends State<_AdaptiveShell> {
 
   static const _navItems = <({IconData icon, IconData selectedIcon, String label})>[
     (icon: Icons.menu_book_outlined, selectedIcon: Icons.menu_book_rounded, label: 'Книга'),
+    (icon: Icons.location_on_outlined, selectedIcon: Icons.location_on_rounded, label: 'Районы'),
     (icon: Icons.inventory_2_outlined, selectedIcon: Icons.inventory_2_rounded, label: 'Архив'),
     (icon: Icons.bar_chart_outlined, selectedIcon: Icons.bar_chart_rounded, label: 'Отчёты'),
-    (icon: Icons.tune_outlined, selectedIcon: Icons.tune_rounded, label: 'Настройки'),
+    (icon: Icons.tune_outlined, selectedIcon: Icons.tune_rounded, label: 'Ещё'),
   ];
 
   @override
@@ -68,6 +70,7 @@ class _AdaptiveShellState extends State<_AdaptiveShell> {
         final isDesktop = constraints.maxWidth >= 860;
         final pages = [
           LedgerScreen(store: widget.store, isDesktop: isDesktop),
+          DistrictsScreen(store: widget.store, isDesktop: isDesktop),
           ArchiveScreen(store: widget.store),
           StatsScreen(store: widget.store),
           SettingsScreen(store: widget.store),

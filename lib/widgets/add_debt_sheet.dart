@@ -56,18 +56,28 @@ Future<Customer?> showAddDebtSheet(
   BuildContext context,
   LedgerStore store, {
   Customer? preselectedCustomer,
+  String? initialAddress,
 }) {
   return _showAdaptiveForm<Customer>(
     context,
-    _AddDebtForm(store: store, preselectedCustomer: preselectedCustomer),
+    _AddDebtForm(
+      store: store,
+      preselectedCustomer: preselectedCustomer,
+      initialAddress: initialAddress,
+    ),
   );
 }
 
 class _AddDebtForm extends StatefulWidget {
   final LedgerStore store;
   final Customer? preselectedCustomer;
+  final String? initialAddress;
 
-  const _AddDebtForm({required this.store, this.preselectedCustomer});
+  const _AddDebtForm({
+    required this.store,
+    this.preselectedCustomer,
+    this.initialAddress,
+  });
 
   @override
   State<_AddDebtForm> createState() => _AddDebtFormState();
@@ -92,7 +102,7 @@ class _AddDebtFormState extends State<_AddDebtForm> {
     _nameCtrl = TextEditingController(text: c?.name ?? '');
     _amountCtrl = TextEditingController();
     _phoneCtrl = TextEditingController(text: c?.phone ?? '');
-    _addressCtrl = TextEditingController(text: c?.address ?? '');
+    _addressCtrl = TextEditingController(text: c?.address ?? widget.initialAddress ?? '');
     _noteCtrl = TextEditingController();
     _matchedExisting = c;
     _nameCtrl.addListener(_syncMatch);
@@ -286,11 +296,47 @@ class _AddDebtFormState extends State<_AddDebtForm> {
                       controller: _addressCtrl,
                       textCapitalization: TextCapitalization.sentences,
                       textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(labelText: 'Адрес'),
+                      onChanged: (_) => setState(() {}),
+                      decoration: const InputDecoration(
+                        labelText: 'Район / адрес',
+                        hintText: 'Напр.: Бустон, д. 5',
+                      ),
                     ),
                   ),
                 ],
               ),
+              if (widget.store.existingDistrictNames.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: widget.store.existingDistrictNames.take(5).map((dName) {
+                    return ActionChip(
+                      visualDensity: VisualDensity.compact,
+                      backgroundColor: p.surfaceMuted,
+                      side: BorderSide(color: p.hairline),
+                      avatar: Icon(Icons.location_on_outlined, size: 13, color: p.brand),
+                      label: Text(
+                        dName,
+                        style: TextStyle(color: p.ink, fontSize: 11.5, fontWeight: FontWeight.w600),
+                      ),
+                      onPressed: () {
+                        setState(() {
+                          _addressCtrl.text = dName;
+                        });
+                      },
+                    );
+                  }).toList(),
+                ),
+              ],
+              if (_addressCtrl.text.contains(','))
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    'Район: ${DistrictFmt.extractDisplay(_addressCtrl.text)}',
+                    style: TextStyle(color: p.brand, fontSize: 11.5, fontWeight: FontWeight.w600),
+                  ),
+                ),
             ],
             const SizedBox(height: 10),
             Row(

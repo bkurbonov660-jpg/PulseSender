@@ -43,14 +43,14 @@ def make_png_bytes(width, height, rows):
 
 
 def render_png_bytes(size: int) -> bytes:
-    # Soothing classic steel-navy palette
-    bg_top = (43, 76, 126)     # #2B4C7E steel-navy
-    bg_bot = (29, 53, 89)      # #1D3559 deeper base
-    white = (252, 253, 254)
-    spine = (232, 236, 242)
-    ink = (43, 76, 126)
-    green = (31, 122, 82)      # #1F7A52 soft sage
-    red = (182, 62, 52)        # #B63E34 muted brick
+    # Eye-comfort deep forest-teal palette
+    bg_top = (22, 90, 76)      # #165A4C deep forest-teal
+    bg_bot = (15, 64, 54)      # #0F4036 darker calm base
+    white = (255, 255, 255)
+    spine = (239, 237, 231)
+    ink = (22, 90, 76)
+    green = (28, 122, 84)      # #1C7A54 calm botanical sage
+    red = (181, 61, 52)        # #B53D34 restrained brick
 
     rows = []
     for y in range(size):

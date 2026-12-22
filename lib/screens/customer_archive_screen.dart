@@ -238,15 +238,18 @@ class _CustomerArchiveScreenState extends State<CustomerArchiveScreen> {
                                       summary,
                                     );
                                     if (closed == true && context.mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(
-                                          content: Text('Долг «${c.name}» закрыт и перенесён в Архив'),
-                                        ),
-                                      );
+                                      ScaffoldMessenger.of(context)
+                                        ..hideCurrentSnackBar()
+                                        ..showSnackBar(
+                                          SnackBar(
+                                            duration: const Duration(seconds: 2),
+                                            content: Text('Долг «${c.name}» закрыт и перенесён в Архив'),
+                                          ),
+                                        );
                                     }
                                   },
                                   icon: const Icon(Icons.check_rounded, size: 18),
-                                  label: const Text('Погасить'),
+                                  label: const FittedBox(fit: BoxFit.scaleDown, child: Text('Погасить')),
                                 ),
                               ),
                             ),
@@ -258,52 +261,58 @@ class _CustomerArchiveScreenState extends State<CustomerArchiveScreen> {
                             Expanded(
                               child: Container(
                                 height: 42,
-                                padding: const EdgeInsets.symmetric(horizontal: 12),
+                                padding: const EdgeInsets.symmetric(horizontal: 10),
                                 decoration: BoxDecoration(
                                   color: p.paidSoft,
-                                  borderRadius: BorderRadius.circular(10),
+                                  borderRadius: BorderRadius.circular(11),
                                   border: Border.all(color: p.paid.withValues(alpha: 0.25)),
                                 ),
                                 child: Row(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    Icon(Icons.check_circle_outline_rounded, size: 17, color: p.paid),
+                                    Icon(Icons.check_circle_outline_rounded, size: 16, color: p.paid),
                                     const SizedBox(width: 6),
-                                    Text(
-                                      'В архиве · долг закрыт',
-                                      style: TextStyle(color: p.paid, fontSize: 12.5, fontWeight: FontWeight.w700),
+                                    Flexible(
+                                      child: Text(
+                                        'В архиве',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(color: p.paid, fontSize: 13, fontWeight: FontWeight.w700),
+                                      ),
                                     ),
                                   ],
                                 ),
                               ),
                             ),
                             const SizedBox(width: 10),
-                            SizedBox(
-                              height: 42,
-                              child: OutlinedButton.icon(
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: p.debt,
-                                  side: BorderSide(color: p.debt.withValues(alpha: 0.45)),
+                            Expanded(
+                              child: SizedBox(
+                                height: 42,
+                                child: OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: p.debt,
+                                    side: BorderSide(color: p.debt.withValues(alpha: 0.45)),
+                                  ),
+                                  onPressed: () => showAddDebtSheet(
+                                    context,
+                                    widget.store,
+                                    preselectedCustomer: c,
+                                  ),
+                                  icon: const Icon(Icons.add_rounded, size: 18),
+                                  label: const FittedBox(fit: BoxFit.scaleDown, child: Text('Новый долг')),
                                 ),
-                                onPressed: () => showAddDebtSheet(
-                                  context,
-                                  widget.store,
-                                  preselectedCustomer: c,
-                                ),
-                                icon: const Icon(Icons.add_rounded, size: 18),
-                                label: const Text('Новый долг'),
                               ),
                             ),
                           ],
                         ),
 
                       const SizedBox(height: 14),
-                      Row(
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
                         children: [
                           _MiniSeg(label: 'Все (${summary.totalOperations})', selected: _tab == 0, onTap: () => setState(() => _tab = 0)),
-                          const SizedBox(width: 6),
                           _MiniSeg(label: 'Долги (${summary.debtCount})', selected: _tab == 1, onTap: () => setState(() => _tab = 1)),
-                          const SizedBox(width: 6),
                           _MiniSeg(label: 'Оплаты (${summary.paymentCount})', selected: _tab == 2, onTap: () => setState(() => _tab = 2)),
                         ],
                       ),
@@ -379,33 +388,41 @@ class _CustomerArchiveScreenState extends State<CustomerArchiveScreen> {
     final isDebt = tx.type == TransactionType.debt;
     final accent = isDebt ? p.debt : p.paid;
     final settled = !isDebt && snap.balanceAfter <= 0.009;
+    final amountText = '${isDebt ? '+' : '−'}${MoneyFmt.format(tx.amount, currency)}';
 
     return InkWell(
       onTap: () => showEditTransactionSheet(context, widget.store, tx),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: 28,
-              height: 28,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: isDebt ? p.debtSoft : p.paidSoft,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Icon(
-                isDebt ? Icons.south_west_rounded : Icons.north_east_rounded,
-                size: 15,
-                color: accent,
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Container(
+                width: 28,
+                height: 28,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: isDebt ? p.debtSoft : p.paidSoft,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(
+                  isDebt ? Icons.south_west_rounded : Icons.north_east_rounded,
+                  size: 15,
+                  color: accent,
+                ),
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  // Row 1: Action label + status badge | Amount (always fits cleanly)
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
                     children: [
                       Text(
                         isDebt ? 'Взял' : 'Погасил',
@@ -415,37 +432,68 @@ class _CustomerArchiveScreenState extends State<CustomerArchiveScreen> {
                         const SizedBox(width: 6),
                         StatusPill(label: 'Закрыто', color: p.paid, background: p.paidSoft),
                       ],
-                      if (tx.note != null) ...[
-                        const SizedBox(width: 6),
-                        Expanded(
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
                           child: Text(
-                            tx.note!,
+                            amountText,
                             maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: p.inkTertiary, fontSize: 11.5),
+                            style: TextStyle(
+                              color: accent,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              fontFeatures: HisoblyTheme.tabular,
+                            ),
                           ),
                         ),
-                      ],
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 1),
-                  Text(
-                    '${MoneyFmt.fullDateTimeRu(tx.createdAt)}  ·  ${MoneyFmt.shortNumber(snap.balanceBefore)} → ${MoneyFmt.shortNumber(snap.balanceAfter)}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: p.inkSecondary, fontSize: 11, fontFeatures: HisoblyTheme.tabular),
+                  const SizedBox(height: 3),
+                  // Row 2: Date & time | Balance transition (clean, no awkward truncation)
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          MoneyFmt.fullDateTimeRu(tx.createdAt),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: p.inkSecondary,
+                            fontSize: 11,
+                            fontFeatures: HisoblyTheme.tabular,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          '${MoneyFmt.shortNumber(snap.balanceBefore)} → ${MoneyFmt.shortNumber(snap.balanceAfter)}',
+                          textAlign: TextAlign.right,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: p.inkTertiary,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: HisoblyTheme.tabular,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
+                  if (tx.note != null) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      tx.note!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: p.inkSecondary, fontSize: 11.5, fontStyle: FontStyle.italic),
+                    ),
+                  ],
                 ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              '${isDebt ? '+' : '−'}${MoneyFmt.format(tx.amount, currency)}',
-              style: TextStyle(
-                color: accent,
-                fontSize: 13.5,
-                fontWeight: FontWeight.w700,
-                fontFeatures: HisoblyTheme.tabular,
               ),
             ),
           ],

@@ -175,7 +175,7 @@ class SettingsScreen extends StatelessWidget {
               const SizedBox(height: 16),
               Center(
                 child: Text(
-                  'Hisobly v1.1 · ${store.customers.length} кл. · ${store.transactions.length} опер.',
+                  'Hisobly v1.2 · ${store.customers.length} кл. · ${store.transactions.length} опер.',
                   style: TextStyle(color: p.inkTertiary, fontSize: 11.5, fontFeatures: HisoblyTheme.tabular),
                 ),
               ),

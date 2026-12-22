@@ -175,5 +175,45 @@ void main() {
       store.setSearchQuery('мкр. 63');
       expect(store.filteredSummaries.map((e) => e.customer.name).toList(), equals(['Вали']));
     });
+
+    test('formats decimals with dot separator and space thousands cleanly', () {
+      expect(MoneyFmt.format(7.81, CurrencyOption.tjs), equals('7.81 сом.'));
+      expect(MoneyFmt.format(492.19, CurrencyOption.tjs), equals('492.19 сом.'));
+      expect(MoneyFmt.format(62.5, CurrencyOption.tjs), equals('62.50 сом.'));
+      expect(MoneyFmt.format(500, CurrencyOption.tjs), equals('500 сом.'));
+      expect(MoneyFmt.format(50000000000, CurrencyOption.tjs), equals('50 000 000 000 сом.'));
+      expect(MoneyFmt.shortNumber(15.62), equals('15.62'));
+      expect(MoneyFmt.format(1250.5, CurrencyOption.usd), equals('\$1 250.50'));
+    });
+
+    test('groups clients from the same address or settlement into one district', () async {
+      final store = LedgerStore()..loadInMemory(customers: [], transactions: []);
+
+      await store.addDebt(name: 'Али', amount: 300, address: 'Адрес Б');
+      await store.addDebt(name: 'Вали', amount: 700, address: '  адрес   б ');
+      await store.addDebt(name: 'Дилором', amount: 450, address: 'Бустон, ул. Навои 5');
+      await store.addDebt(name: 'Собир', amount: 550, address: 'бустон, дом 12');
+      await store.addDebt(name: 'Без адреса', amount: 200);
+
+      final districts = store.districtSummaries;
+      expect(districts.length, equals(3));
+
+      // Highest debt first: "Адрес Б" (1000) == "Бустон" (1000), unassigned ("Без района") last
+      final b = store.districtByKey('адрес б')!;
+      expect(b.name, equals('Адрес Б'));
+      expect(b.outstandingDebt, equals(1000));
+      expect(b.activeDebtorsCount, equals(2));
+      expect(b.topDebtor?.customer.name, equals('Вали'));
+
+      final buston = store.districtByKey('бустон')!;
+      expect(buston.name, equals('Бустон'));
+      expect(buston.outstandingDebt, equals(1000));
+      expect(buston.activeDebtorsCount, equals(2));
+
+      expect(districts.last.isUnassigned, isTrue);
+      expect(districts.last.outstandingDebt, equals(200));
+
+      expect(store.existingDistrictNames.length, equals(2));
+    });
   });
 }

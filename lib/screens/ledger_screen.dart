@@ -188,16 +188,19 @@ class _LedgerScreenState extends State<LedgerScreen> {
       if (widget.isDesktop) {
         setState(() => _selectedCustomerId = customer.id);
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Добавлено: ${customer.name}'),
-            action: SnackBarAction(
-              label: 'Открыть',
-              textColor: Colors.lightBlueAccent,
-              onPressed: () => _openCustomer(context, customer),
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              duration: const Duration(seconds: 2),
+              content: Text('Добавлено: ${customer.name}'),
+              action: SnackBarAction(
+                label: 'Открыть',
+                textColor: const Color(0xFF7DE2B8),
+                onPressed: () => _openCustomer(context, customer),
+              ),
             ),
-          ),
-        );
+          );
       }
     }
   }

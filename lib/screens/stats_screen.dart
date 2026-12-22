@@ -131,25 +131,28 @@ class StatsScreen extends StatelessWidget {
     );
 
     final chartCard = LedgerCard(
-      padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
+      padding: const EdgeInsets.fromLTRB(12, 13, 12, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Text(
+            period == ReportPeriod.year
+                ? 'Выдача и возвраты по месяцам'
+                : (period == ReportPeriod.month ? 'Выдача и возвраты по неделям' : 'Выдача и возвраты за неделю'),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: p.ink, fontSize: 13.5, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 14,
+            runSpacing: 4,
             children: [
-              Text(
-                period == ReportPeriod.year
-                    ? 'Выдача и возвраты по месяцам'
-                    : (period == ReportPeriod.month ? 'По неделям месяца' : 'По дням недели'),
-                style: TextStyle(color: p.ink, fontSize: 13.5, fontWeight: FontWeight.w700),
-              ),
-              const Spacer(),
               _KeyDot(color: p.debt, text: 'Выдано'),
-              const SizedBox(width: 12),
               _KeyDot(color: p.paid, text: 'Погашено'),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           SizedBox(
             height: 164,
             width: double.infinity,
