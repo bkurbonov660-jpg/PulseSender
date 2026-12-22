@@ -1,9 +1,8 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import '../models/ledger_models.dart';
 import '../state/ledger_store.dart';
 import '../theme/hisobly_theme.dart';
-import 'hisobly_widgets.dart';
 
 double? _parseAmount(String raw) {
   final normalized = raw.replaceAll(' ', '').replaceAll('\u00A0', '').replaceAll(',', '.');
@@ -21,11 +20,9 @@ Future<Customer?> showAddDebtSheet(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
+    constraints: const BoxConstraints(maxWidth: 460),
     backgroundColor: Colors.transparent,
-    builder: (ctx) => _AddDebtSheet(
-      store: store,
-      preselectedCustomer: preselectedCustomer,
-    ),
+    builder: (ctx) => _AddDebtSheet(store: store, preselectedCustomer: preselectedCustomer),
   );
 }
 
@@ -33,10 +30,7 @@ class _AddDebtSheet extends StatefulWidget {
   final LedgerStore store;
   final Customer? preselectedCustomer;
 
-  const _AddDebtSheet({
-    required this.store,
-    this.preselectedCustomer,
-  });
+  const _AddDebtSheet({required this.store, this.preselectedCustomer});
 
   @override
   State<_AddDebtSheet> createState() => _AddDebtSheetState();
@@ -64,17 +58,14 @@ class _AddDebtSheetState extends State<_AddDebtSheet> {
     _addressCtrl = TextEditingController(text: c?.address ?? '');
     _noteCtrl = TextEditingController();
     _matchedExisting = c;
-
-    _nameCtrl.addListener(_syncExistingMatch);
+    _nameCtrl.addListener(_syncMatch);
   }
 
-  void _syncExistingMatch() {
+  void _syncMatch() {
     if (widget.preselectedCustomer != null) return;
     final found = widget.store.findCustomerByExactName(_nameCtrl.text);
     if (found?.id != _matchedExisting?.id) {
-      setState(() {
-        _matchedExisting = found;
-      });
+      setState(() => _matchedExisting = found);
     } else {
       setState(() {});
     }
@@ -82,7 +73,7 @@ class _AddDebtSheetState extends State<_AddDebtSheet> {
 
   @override
   void dispose() {
-    _nameCtrl.removeListener(_syncExistingMatch);
+    _nameCtrl.removeListener(_syncMatch);
     _nameCtrl.dispose();
     _amountCtrl.dispose();
     _phoneCtrl.dispose();
@@ -106,24 +97,19 @@ class _AddDebtSheetState extends State<_AddDebtSheet> {
   }
 
   Future<void> _submit() async {
-    if (_saving) return;
-    if (!(_formKey.currentState?.validate() ?? false)) return;
-
-    final amount = _parseAmount(_amountCtrl.text)!;
+    if (_saving || !(_formKey.currentState?.validate() ?? false)) return;
     setState(() => _saving = true);
     try {
       final customer = await widget.store.addDebt(
         existingCustomerId: widget.preselectedCustomer?.id ?? _matchedExisting?.id,
         name: _nameCtrl.text,
-        amount: amount,
+        amount: _parseAmount(_amountCtrl.text)!,
         phone: _phoneCtrl.text,
         address: _addressCtrl.text,
         note: _noteCtrl.text,
         date: _selectedDate,
       );
-      if (mounted) {
-        Navigator.of(context).pop(customer);
-      }
+      if (mounted) Navigator.of(context).pop(customer);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -132,24 +118,22 @@ class _AddDebtSheetState extends State<_AddDebtSheet> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final currency = widget.store.currency;
-    final isLockedCustomer = widget.preselectedCustomer != null;
-    final suggestions = (!isLockedCustomer && _matchedExisting == null && _nameCtrl.text.trim().isNotEmpty)
+    final locked = widget.preselectedCustomer != null;
+    final suggestions = (!locked && _matchedExisting == null && _nameCtrl.text.trim().isNotEmpty)
         ? widget.store.suggestCustomers(_nameCtrl.text)
         : const <Customer>[];
-
-    final existingBalance = _matchedExisting != null
+    final existingBal = _matchedExisting != null
         ? (widget.store.summaryForCustomer(_matchedExisting!.id)?.balance ?? 0)
         : 0.0;
 
     return Container(
       decoration: BoxDecoration(
         color: p.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
         border: Border(top: BorderSide(color: p.hairline)),
       ),
-      padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + bottomInset),
+      padding: EdgeInsets.fromLTRB(16, 12, 16, 16 + MediaQuery.of(context).viewInsets.bottom),
       child: SingleChildScrollView(
         child: Form(
           key: _formKey,
@@ -157,296 +141,156 @@ class _AddDebtSheetState extends State<_AddDebtSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: p.hairline,
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
               Row(
                 children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: p.debtSoft,
-                      borderRadius: BorderRadius.circular(13),
-                    ),
-                    child: Icon(Icons.south_west_rounded, color: p.debt, size: 20),
+                  Text(
+                    locked ? 'Новый долг' : 'Добавить долг',
+                    style: TextStyle(color: p.ink, fontSize: 16.5, fontWeight: FontWeight.w700),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          isLockedCustomer ? 'Новый долг' : 'Записать долг',
-                          style: TextStyle(
-                            color: p.ink,
-                            fontSize: 19,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.3,
-                          ),
-                        ),
-                        Text(
-                          'Имя и сумма обязательны, остальное — по желанию',
-                          style: TextStyle(color: p.inkSecondary, fontSize: 12.5),
-                        ),
-                      ],
-                    ),
-                  ),
+                  const Spacer(),
                   IconButton(
+                    visualDensity: VisualDensity.compact,
                     onPressed: () => Navigator.of(context).pop(),
-                    icon: Icon(Icons.close_rounded, color: p.inkSecondary),
+                    icon: Icon(Icons.close_rounded, color: p.inkSecondary, size: 20),
                   ),
                 ],
               ),
-              const SizedBox(height: 18),
-
-              // Имя (ОБЯЗАТЕЛЬНО)
-              Text(
-                'Имя клиента *',
-                style: TextStyle(color: p.ink, fontSize: 13, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               TextFormField(
                 controller: _nameCtrl,
-                enabled: !isLockedCustomer,
+                enabled: !locked,
                 textCapitalization: TextCapitalization.words,
                 textInputAction: TextInputAction.next,
-                decoration: InputDecoration(
-                  hintText: 'Например: Фаррух Каримов',
-                  prefixIcon: Icon(Icons.person_outline_rounded, color: p.inkSecondary, size: 20),
-                ),
-                validator: (val) {
-                  if (val == null || val.trim().isEmpty) {
-                    return 'Введите имя клиента';
-                  }
-                  return null;
-                },
+                decoration: const InputDecoration(labelText: 'Имя *'),
+                validator: (v) => (v == null || v.trim().isEmpty) ? 'Введите имя' : null,
               ),
-
-              // Подсказка существующих клиентов — чтобы всё хранилось в одном архиве
               if (suggestions.isNotEmpty) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 Wrap(
                   spacing: 6,
-                  runSpacing: 6,
+                  runSpacing: 4,
                   children: suggestions.map((c) {
-                    final bal = widget.store.summaryForCustomer(c.id)?.balance ?? 0;
                     return ActionChip(
-                      avatar: Icon(Icons.history_rounded, size: 15, color: p.brand),
+                      visualDensity: VisualDensity.compact,
                       backgroundColor: p.brandSoft,
-                      side: BorderSide(color: p.brand.withValues(alpha: 0.2)),
-                      label: Text(
-                        bal > 0.009
-                            ? '${c.name} · ${MoneyFmt.format(bal, currency)}'
-                            : c.name,
-                        style: TextStyle(color: p.brand, fontSize: 12.5, fontWeight: FontWeight.w600),
-                      ),
-                      onPressed: () {
-                        setState(() {
-                          _nameCtrl.text = c.name;
-                          _phoneCtrl.text = c.phone ?? _phoneCtrl.text;
-                          _addressCtrl.text = c.address ?? _addressCtrl.text;
-                          _matchedExisting = c;
-                        });
-                      },
+                      side: BorderSide.none,
+                      label: Text(c.name, style: TextStyle(color: p.brand, fontSize: 12, fontWeight: FontWeight.w600)),
+                      onPressed: () => setState(() {
+                        _nameCtrl.text = c.name;
+                        _phoneCtrl.text = c.phone ?? _phoneCtrl.text;
+                        _addressCtrl.text = c.address ?? _addressCtrl.text;
+                        _matchedExisting = c;
+                      }),
                     );
                   }).toList(),
                 ),
               ],
-
-              // Информативная плашка если клиент уже есть в архиве
-              if (_matchedExisting != null) ...[
-                const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: p.brandSoft,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: p.brand.withValues(alpha: 0.2)),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.folder_shared_outlined, size: 17, color: p.brand),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          existingBalance > 0.009
-                              ? 'Добавится в единый архив клиента. Сейчас долг: ${MoneyFmt.format(existingBalance, currency)}'
-                              : 'Клиент уже есть в архиве — запись сохранится в его истории',
-                          style: TextStyle(
-                            color: p.brand,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: HisoblyTheme.tabular,
-                          ),
-                        ),
-                      ),
-                    ],
+              if (_matchedExisting != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    existingBal > 0.009
+                        ? 'В архив клиента · сейчас долг ${MoneyFmt.format(existingBal, currency)}'
+                        : 'В архив существующего клиента',
+                    style: TextStyle(
+                      color: p.brand,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: HisoblyTheme.tabular,
+                    ),
                   ),
                 ),
-              ],
-
-              const SizedBox(height: 14),
-
-              // Сумма (ОБЯЗАТЕЛЬНО)
-              Text(
-                'Сумма долга (${currency.symbol}) *',
-                style: TextStyle(color: p.ink, fontSize: 13, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 10),
               TextFormField(
                 controller: _amountCtrl,
-                autofocus: isLockedCustomer,
+                autofocus: locked,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 textInputAction: TextInputAction.next,
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9., ]')),
-                ],
+                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9., ]'))],
                 style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
                   color: p.debt,
                   fontFeatures: HisoblyTheme.tabular,
                 ),
                 decoration: InputDecoration(
-                  hintText: '0',
-                  prefixIcon: Icon(Icons.payments_outlined, color: p.debt, size: 22),
+                  labelText: 'Сумма (${currency.symbol}) *',
                   suffixText: currency.symbol,
-                  suffixStyle: TextStyle(
-                    color: p.inkSecondary,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
                 ),
-                validator: (val) {
-                  if (_parseAmount(val ?? '') == null) {
-                    return 'Введите корректную сумму больше 0';
-                  }
-                  return null;
-                },
+                validator: (v) => _parseAmount(v ?? '') == null ? 'Сумма > 0' : null,
               ),
-
-              const SizedBox(height: 14),
-
-              // Телефон & Адрес (НЕОБЯЗАТЕЛЬНО)
-              if (!isLockedCustomer) ...[
+              if (!locked) ...[
+                const SizedBox(height: 10),
                 Row(
                   children: [
-                    Text(
-                      'Номер телефона',
-                      style: TextStyle(color: p.inkSecondary, fontSize: 13, fontWeight: FontWeight.w600),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _phoneCtrl,
+                        keyboardType: TextInputType.phone,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(labelText: 'Телефон'),
+                      ),
                     ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'необязательно',
-                      style: TextStyle(color: p.inkTertiary, fontSize: 11.5),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _addressCtrl,
+                        textCapitalization: TextCapitalization.sentences,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(labelText: 'Адрес'),
+                      ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
-                TextFormField(
-                  controller: _phoneCtrl,
-                  keyboardType: TextInputType.phone,
-                  textInputAction: TextInputAction.next,
-                  decoration: InputDecoration(
-                    hintText: '+992 __ ___ __ __',
-                    prefixIcon: Icon(Icons.phone_outlined, color: p.inkSecondary, size: 20),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Text(
-                      'Адрес',
-                      style: TextStyle(color: p.inkSecondary, fontSize: 13, fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'необязательно',
-                      style: TextStyle(color: p.inkTertiary, fontSize: 11.5),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                TextFormField(
-                  controller: _addressCtrl,
-                  textCapitalization: TextCapitalization.sentences,
-                  textInputAction: TextInputAction.next,
-                  decoration: InputDecoration(
-                    hintText: 'Улица, дом, ориентир',
-                    prefixIcon: Icon(Icons.location_on_outlined, color: p.inkSecondary, size: 20),
-                  ),
-                ),
-                const SizedBox(height: 12),
               ],
-
-              // Дата и короткая заметка (необязательно)
+              const SizedBox(height: 10),
               Row(
                 children: [
-                  Expanded(
-                    child: InkWell(
-                      onTap: _pickDate,
-                      borderRadius: BorderRadius.circular(14),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-                        decoration: BoxDecoration(
-                          color: p.surfaceMuted,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: p.hairline),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(Icons.calendar_today_outlined, size: 17, color: p.inkSecondary),
-                            const SizedBox(width: 8),
-                            Text(
-                              MoneyFmt.dateRu(_selectedDate),
-                              style: TextStyle(
-                                color: p.ink,
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
+                  InkWell(
+                    onTap: _pickDate,
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 11),
+                      decoration: BoxDecoration(
+                        color: p.surfaceMuted,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: p.hairline),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.calendar_today_outlined, size: 15, color: p.inkSecondary),
+                          const SizedBox(width: 6),
+                          Text(
+                            MoneyFmt.dateRu(_selectedDate),
+                            style: TextStyle(color: p.ink, fontSize: 12.5, fontWeight: FontWeight.w600),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   Expanded(
-                    flex: 2,
                     child: TextFormField(
                       controller: _noteCtrl,
                       textCapitalization: TextCapitalization.sentences,
-                      textInputAction: TextInputAction.done,
-                      decoration: InputDecoration(
-                        hintText: 'Комментарий (необязат.)',
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-                      ),
+                      decoration: const InputDecoration(labelText: 'Заметка'),
                     ),
                   ),
                 ],
               ),
-
-              const SizedBox(height: 20),
+              const SizedBox(height: 14),
               SizedBox(
-                height: 52,
+                height: 44,
                 child: FilledButton(
                   style: FilledButton.styleFrom(
                     backgroundColor: p.brand,
                     foregroundColor: p.brandOn,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                    textStyle: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
                   ),
                   onPressed: _saving ? null : _submit,
-                  child: Text(_saving ? 'Сохранение...' : 'Сохранить долг'),
+                  child: Text(_saving ? 'Сохранение...' : 'Сохранить'),
                 ),
               ),
             ],
@@ -466,6 +310,7 @@ Future<bool> showAddPaymentSheet(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
+    constraints: const BoxConstraints(maxWidth: 460),
     backgroundColor: Colors.transparent,
     builder: (ctx) => _AddPaymentSheet(store: store, summary: summary),
   );
@@ -476,10 +321,7 @@ class _AddPaymentSheet extends StatefulWidget {
   final LedgerStore store;
   final CustomerSummary summary;
 
-  const _AddPaymentSheet({
-    required this.store,
-    required this.summary,
-  });
+  const _AddPaymentSheet({required this.store, required this.summary});
 
   @override
   State<_AddPaymentSheet> createState() => _AddPaymentSheetState();
@@ -514,14 +356,12 @@ class _AddPaymentSheetState extends State<_AddPaymentSheet> {
   }
 
   Future<void> _submit() async {
-    if (_saving) return;
-    if (!(_formKey.currentState?.validate() ?? false)) return;
-    final amount = _parseAmount(_amountCtrl.text)!;
+    if (_saving || !(_formKey.currentState?.validate() ?? false)) return;
     setState(() => _saving = true);
     try {
       await widget.store.addPayment(
         customerId: widget.summary.customer.id,
-        amount: amount,
+        amount: _parseAmount(_amountCtrl.text)!,
         note: _noteCtrl.text,
         date: _selectedDate,
       );
@@ -536,15 +376,14 @@ class _AddPaymentSheetState extends State<_AddPaymentSheet> {
     final p = context.palette;
     final currency = widget.store.currency;
     final balance = widget.summary.balance;
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
     return Container(
       decoration: BoxDecoration(
         color: p.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
         border: Border(top: BorderSide(color: p.hairline)),
       ),
-      padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + bottomInset),
+      padding: EdgeInsets.fromLTRB(16, 12, 16, 16 + MediaQuery.of(context).viewInsets.bottom),
       child: SingleChildScrollView(
         child: Form(
           key: _formKey,
@@ -552,182 +391,123 @@ class _AddPaymentSheetState extends State<_AddPaymentSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: p.hairline,
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
               Row(
                 children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: p.paidSoft,
-                      borderRadius: BorderRadius.circular(13),
-                    ),
-                    child: Icon(Icons.north_east_rounded, color: p.paid, size: 20),
-                  ),
-                  const SizedBox(width: 12),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Погашение долга',
-                          style: TextStyle(color: p.ink, fontSize: 19, fontWeight: FontWeight.w800),
-                        ),
-                        Text(
-                          '${widget.summary.customer.name} · остаток ${MoneyFmt.format(balance, currency)}',
-                          style: TextStyle(
-                            color: p.inkSecondary,
-                            fontSize: 12.5,
-                            fontFeatures: HisoblyTheme.tabular,
-                          ),
-                        ),
-                      ],
+                    child: Text(
+                      'Погашение · ${widget.summary.customer.name}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: p.ink, fontSize: 16, fontWeight: FontWeight.w700),
                     ),
                   ),
                   IconButton(
+                    visualDensity: VisualDensity.compact,
                     onPressed: () => Navigator.of(context).pop(false),
-                    icon: Icon(Icons.close_rounded, color: p.inkSecondary),
+                    icon: Icon(Icons.close_rounded, color: p.inkSecondary, size: 20),
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
               if (balance > 0.009) ...[
+                const SizedBox(height: 6),
                 Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+                  spacing: 6,
                   children: [
                     ActionChip(
+                      visualDensity: VisualDensity.compact,
                       backgroundColor: p.paidSoft,
-                      side: BorderSide(color: p.paid.withValues(alpha: 0.28)),
+                      side: BorderSide.none,
                       label: Text(
-                        'Погасить всё (${MoneyFmt.format(balance, currency)})',
-                        style: TextStyle(
-                          color: p.paid,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          fontFeatures: HisoblyTheme.tabular,
-                        ),
+                        'Всё: ${MoneyFmt.format(balance, currency)}',
+                        style: TextStyle(color: p.paid, fontSize: 12, fontWeight: FontWeight.w700, fontFeatures: HisoblyTheme.tabular),
                       ),
                       onPressed: () {
-                        final raw = (balance - balance.roundToDouble()).abs() > 0.009
+                        _amountCtrl.text = (balance - balance.roundToDouble()).abs() > 0.009
                             ? balance.toStringAsFixed(2)
                             : balance.round().toString();
-                        _amountCtrl.text = raw;
                       },
                     ),
                     if (balance >= 100)
                       ActionChip(
+                        visualDensity: VisualDensity.compact,
                         backgroundColor: p.surfaceMuted,
-                        side: BorderSide(color: p.hairline),
+                        side: BorderSide.none,
                         label: Text(
-                          'Половина (${MoneyFmt.format(balance / 2, currency)})',
-                          style: TextStyle(
-                            color: p.ink,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: HisoblyTheme.tabular,
-                          ),
+                          '1/2: ${MoneyFmt.format(balance / 2, currency)}',
+                          style: TextStyle(color: p.ink, fontSize: 12, fontWeight: FontWeight.w600, fontFeatures: HisoblyTheme.tabular),
                         ),
                         onPressed: () {
-                          final half = balance / 2;
-                          final raw = (half - half.roundToDouble()).abs() > 0.009
-                              ? half.toStringAsFixed(2)
-                              : half.round().toString();
-                          _amountCtrl.text = raw;
+                          final h = balance / 2;
+                          _amountCtrl.text = (h - h.roundToDouble()).abs() > 0.009
+                              ? h.toStringAsFixed(2)
+                              : h.round().toString();
                         },
                       ),
                   ],
                 ),
-                const SizedBox(height: 14),
               ],
-              Text(
-                'Сумма возврата (${currency.symbol}) *',
-                style: TextStyle(color: p.ink, fontSize: 13, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 10),
               TextFormField(
                 controller: _amountCtrl,
                 autofocus: true,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9., ]'))],
                 style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
                   color: p.paid,
                   fontFeatures: HisoblyTheme.tabular,
                 ),
                 decoration: InputDecoration(
-                  hintText: '0',
-                  prefixIcon: Icon(Icons.check_circle_outline_rounded, color: p.paid, size: 22),
+                  labelText: 'Сумма (${currency.symbol}) *',
                   suffixText: currency.symbol,
-                  suffixStyle: TextStyle(color: p.inkSecondary, fontWeight: FontWeight.w700),
                 ),
-                validator: (val) =>
-                    _parseAmount(val ?? '') == null ? 'Введите сумму больше 0' : null,
+                validator: (v) => _parseAmount(v ?? '') == null ? 'Сумма > 0' : null,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               Row(
                 children: [
-                  Expanded(
-                    child: InkWell(
-                      onTap: _pickDate,
-                      borderRadius: BorderRadius.circular(14),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-                        decoration: BoxDecoration(
-                          color: p.surfaceMuted,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: p.hairline),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(Icons.calendar_today_outlined, size: 17, color: p.inkSecondary),
-                            const SizedBox(width: 8),
-                            Text(
-                              MoneyFmt.dateRu(_selectedDate),
-                              style: TextStyle(color: p.ink, fontSize: 13.5, fontWeight: FontWeight.w600),
-                            ),
-                          ],
-                        ),
+                  InkWell(
+                    onTap: _pickDate,
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 11),
+                      decoration: BoxDecoration(
+                        color: p.surfaceMuted,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: p.hairline),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.calendar_today_outlined, size: 15, color: p.inkSecondary),
+                          const SizedBox(width: 6),
+                          Text(MoneyFmt.dateRu(_selectedDate), style: TextStyle(color: p.ink, fontSize: 12.5, fontWeight: FontWeight.w600)),
+                        ],
                       ),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   Expanded(
-                    flex: 2,
                     child: TextFormField(
                       controller: _noteCtrl,
-                      textCapitalization: TextCapitalization.sentences,
-                      decoration: const InputDecoration(
-                        hintText: 'Комментарий (необязат.)',
-                        contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-                      ),
+                      decoration: const InputDecoration(labelText: 'Заметка'),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 14),
               SizedBox(
-                height: 52,
+                height: 44,
                 child: FilledButton(
                   style: FilledButton.styleFrom(
                     backgroundColor: p.paid,
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                    textStyle: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
                   ),
                   onPressed: _saving ? null : _submit,
-                  child: Text(_saving ? 'Сохранение...' : 'Записать погашение'),
+                  child: Text(_saving ? 'Сохранение...' : 'Записать'),
                 ),
               ),
             ],
@@ -752,103 +532,79 @@ Future<void> showEditCustomerSheet(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
+    constraints: const BoxConstraints(maxWidth: 460),
     backgroundColor: Colors.transparent,
     builder: (ctx) {
       final p = ctx.palette;
       return Container(
         decoration: BoxDecoration(
           color: p.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
           border: Border(top: BorderSide(color: p.hairline)),
         ),
-        padding: EdgeInsets.fromLTRB(20, 14, 20, 20 + MediaQuery.of(ctx).viewInsets.bottom),
-        child: SingleChildScrollView(
-          child: Form(
-            key: formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 38,
-                    height: 4,
-                    decoration: BoxDecoration(color: p.hairline, borderRadius: BorderRadius.circular(99)),
+        padding: EdgeInsets.fromLTRB(16, 12, 16, 16 + MediaQuery.of(ctx).viewInsets.bottom),
+        child: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Text('Клиент', style: TextStyle(color: p.ink, fontSize: 16, fontWeight: FontWeight.w700)),
+                  const Spacer(),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    icon: Icon(Icons.close_rounded, color: p.inkSecondary, size: 20),
                   ),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    CustomerMonogram(name: customer.name, size: 42),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        'Данные клиента',
-                        style: TextStyle(color: p.ink, fontSize: 18, fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () => Navigator.of(ctx).pop(),
-                      icon: Icon(Icons.close_rounded, color: p.inkSecondary),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: nameCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Имя клиента *',
-                    prefixIcon: Icon(Icons.person_outline_rounded),
+                ],
+              ),
+              const SizedBox(height: 8),
+              TextFormField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(labelText: 'Имя *'),
+                validator: (v) => (v == null || v.trim().isEmpty) ? 'Введите имя' : null,
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: phoneCtrl,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(labelText: 'Телефон'),
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: addressCtrl,
+                decoration: const InputDecoration(labelText: 'Адрес'),
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                height: 44,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: p.brand,
+                    foregroundColor: p.brandOn,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
-                  validator: (v) => (v == null || v.trim().isEmpty) ? 'Введите имя' : null,
+                  onPressed: () async {
+                    if (!(formKey.currentState?.validate() ?? false)) return;
+                    await store.updateCustomer(
+                      customerId: customer.id,
+                      name: nameCtrl.text,
+                      phone: phoneCtrl.text,
+                      address: addressCtrl.text,
+                    );
+                    if (ctx.mounted) Navigator.of(ctx).pop();
+                  },
+                  child: const Text('Сохранить', style: TextStyle(fontWeight: FontWeight.w700)),
                 ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: phoneCtrl,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(
-                    labelText: 'Телефон (необязательно)',
-                    prefixIcon: Icon(Icons.phone_outlined),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: addressCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Адрес (необязательно)',
-                    prefixIcon: Icon(Icons.location_on_outlined),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                SizedBox(
-                  height: 50,
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: p.brand,
-                      foregroundColor: p.brandOn,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-                    ),
-                    onPressed: () async {
-                      if (!(formKey.currentState?.validate() ?? false)) return;
-                      await store.updateCustomer(
-                        customerId: customer.id,
-                        name: nameCtrl.text,
-                        phone: phoneCtrl.text,
-                        address: addressCtrl.text,
-                      );
-                      if (ctx.mounted) Navigator.of(ctx).pop();
-                    },
-                    child: const Text('Сохранить изменения', style: TextStyle(fontWeight: FontWeight.w700)),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       );
     },
   );
-
   nameCtrl.dispose();
   phoneCtrl.dispose();
   addressCtrl.dispose();
@@ -872,167 +628,134 @@ Future<void> showEditTransactionSheet(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
+    constraints: const BoxConstraints(maxWidth: 460),
     backgroundColor: Colors.transparent,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setSheetState) {
         final p = ctx.palette;
         final isDebt = tx.type == TransactionType.debt;
-        final accent = isDebt ? p.debt : p.paid;
         return Container(
           decoration: BoxDecoration(
             color: p.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
             border: Border(top: BorderSide(color: p.hairline)),
           ),
-          padding: EdgeInsets.fromLTRB(20, 14, 20, 20 + MediaQuery.of(ctx).viewInsets.bottom),
-          child: SingleChildScrollView(
-            child: Form(
-              key: formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 38,
-                      height: 4,
-                      decoration: BoxDecoration(color: p.hairline, borderRadius: BorderRadius.circular(99)),
+          padding: EdgeInsets.fromLTRB(16, 12, 16, 16 + MediaQuery.of(ctx).viewInsets.bottom),
+          child: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      isDebt ? 'Изменить долг' : 'Изменить оплату',
+                      style: TextStyle(color: p.ink, fontSize: 16, fontWeight: FontWeight.w700),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          isDebt ? 'Изменить запись долга' : 'Изменить погашение',
-                          style: TextStyle(color: p.ink, fontSize: 18, fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Удалить запись',
-                        onPressed: () async {
-                          final confirm = await showDialog<bool>(
-                            context: ctx,
-                            builder: (d) => AlertDialog(
-                              title: const Text('Удалить запись?'),
-                              content: const Text('Остаток клиента пересчитается автоматически.'),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.of(d).pop(false),
-                                  child: const Text('Отмена'),
-                                ),
-                                FilledButton(
-                                  style: FilledButton.styleFrom(backgroundColor: p.debt),
-                                  onPressed: () => Navigator.of(d).pop(true),
-                                  child: const Text('Удалить'),
-                                ),
-                              ],
-                            ),
-                          );
-                          if (confirm == true) {
-                            await store.deleteTransaction(tx.id);
-                            if (ctx.mounted) Navigator.of(ctx).pop();
-                          }
-                        },
-                        icon: Icon(Icons.delete_outline_rounded, color: p.debt),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  TextFormField(
-                    controller: amountCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      color: accent,
-                      fontFeatures: HisoblyTheme.tabular,
-                    ),
-                    decoration: InputDecoration(
-                      labelText: 'Сумма (${store.currency.symbol})',
-                      suffixText: store.currency.symbol,
-                    ),
-                    validator: (v) => _parseAmount(v ?? '') == null ? 'Сумма должна быть > 0' : null,
-                  ),
-                  const SizedBox(height: 12),
-                  InkWell(
-                    onTap: () async {
-                      final picked = await showDatePicker(
-                        context: ctx,
-                        initialDate: selectedDate,
-                        firstDate: DateTime(2020),
-                        lastDate: DateTime.now().add(const Duration(days: 1)),
-                      );
-                      if (picked != null) {
-                        setSheetState(() {
-                          selectedDate = DateTime(
-                            picked.year,
-                            picked.month,
-                            picked.day,
-                            selectedDate.hour,
-                            selectedDate.minute,
-                          );
-                        });
-                      }
-                    },
-                    borderRadius: BorderRadius.circular(14),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                      decoration: BoxDecoration(
-                        color: p.surfaceMuted,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: p.hairline),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(Icons.calendar_today_outlined, size: 17, color: p.inkSecondary),
-                          const SizedBox(width: 8),
-                          Text(
-                            MoneyFmt.fullDateTimeRu(selectedDate),
-                            style: TextStyle(color: p.ink, fontSize: 13.5, fontWeight: FontWeight.w600),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: noteCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Комментарий (необязательно)',
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  SizedBox(
-                    height: 50,
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: p.brand,
-                        foregroundColor: p.brandOn,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-                      ),
+                    const Spacer(),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      tooltip: 'Удалить',
                       onPressed: () async {
-                        if (!(formKey.currentState?.validate() ?? false)) return;
-                        await store.updateTransaction(
-                          txId: tx.id,
-                          amount: _parseAmount(amountCtrl.text)!,
-                          note: noteCtrl.text,
-                          createdAt: selectedDate,
-                        );
+                        await store.deleteTransaction(tx.id);
                         if (ctx.mounted) Navigator.of(ctx).pop();
                       },
-                      child: const Text('Обновить запись', style: TextStyle(fontWeight: FontWeight.w700)),
+                      icon: Icon(Icons.delete_outline_rounded, color: p.debt, size: 20),
                     ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                TextFormField(
+                  controller: amountCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: isDebt ? p.debt : p.paid,
+                    fontFeatures: HisoblyTheme.tabular,
                   ),
-                ],
-              ),
+                  decoration: InputDecoration(
+                    labelText: 'Сумма (${store.currency.symbol})',
+                    suffixText: store.currency.symbol,
+                  ),
+                  validator: (v) => _parseAmount(v ?? '') == null ? 'Сумма > 0' : null,
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    InkWell(
+                      onTap: () async {
+                        final picked = await showDatePicker(
+                          context: ctx,
+                          initialDate: selectedDate,
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime.now().add(const Duration(days: 1)),
+                        );
+                        if (picked != null) {
+                          setSheetState(() {
+                            selectedDate = DateTime(
+                              picked.year,
+                              picked.month,
+                              picked.day,
+                              selectedDate.hour,
+                              selectedDate.minute,
+                            );
+                          });
+                        }
+                      },
+                      borderRadius: BorderRadius.circular(10),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 11),
+                        decoration: BoxDecoration(
+                          color: p.surfaceMuted,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: p.hairline),
+                        ),
+                        child: Text(
+                          MoneyFmt.dateRu(selectedDate),
+                          style: TextStyle(color: p.ink, fontSize: 12.5, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextFormField(
+                        controller: noteCtrl,
+                        decoration: const InputDecoration(labelText: 'Заметка'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  height: 44,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: p.brand,
+                      foregroundColor: p.brandOn,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    onPressed: () async {
+                      if (!(formKey.currentState?.validate() ?? false)) return;
+                      await store.updateTransaction(
+                        txId: tx.id,
+                        amount: _parseAmount(amountCtrl.text)!,
+                        note: noteCtrl.text,
+                        createdAt: selectedDate,
+                      );
+                      if (ctx.mounted) Navigator.of(ctx).pop();
+                    },
+                    child: const Text('Сохранить', style: TextStyle(fontWeight: FontWeight.w700)),
+                  ),
+                ),
+              ],
             ),
           ),
         );
       },
     ),
   );
-
   amountCtrl.dispose();
   noteCtrl.dispose();
 }

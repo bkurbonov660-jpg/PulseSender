@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates a crisp, minimal Hisobly app icon (1024x1024 PNG) using pure stdlib + zlib."""
+"""Generates classic minimalist Hisobly app icons (Android PNGs + Windows ICO) using pure Python."""
 import math
 import os
 import struct
@@ -26,7 +26,7 @@ def sdf_round_rect(px, py, cx, cy, hw, hh, r):
     return math.hypot(max(dx, 0.0), max(dy, 0.0)) + min(max(dx, dy), 0.0) - r
 
 
-def write_png(path, width, height, rows):
+def make_png_bytes(width, height, rows):
     def chunk(tag, data):
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
 
@@ -39,21 +39,18 @@ def write_png(path, width, height, rows):
     png.extend(chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)))
     png.extend(chunk(b"IDAT", zlib.compress(bytes(raw), level=6)))
     png.extend(chunk(b"IEND", b""))
-
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    with open(path, "wb") as f:
-        f.write(png)
+    return bytes(png)
 
 
-def render_icon(out: str, size: int):
-    # Editorial Hisobly palette
-    bg_top = (15, 76, 58)      # #0F4C3A deep heritage emerald
-    bg_bot = (10, 54, 42)      # #0A362A darker base
-    cream = (246, 244, 239)    # #F6F4EF warm ledger paper
-    paper_shade = (231, 226, 215)
-    ink_line = (15, 76, 58)
-    gold = (217, 164, 65)      # #D9A441 warm brass bookmark
-    terracotta = (184, 66, 43) # #B8422B subtle accent dot
+def render_png_bytes(size: int) -> bytes:
+    # Classic Banking Navy palette
+    bg_top = (27, 54, 93)      # #1B365D classic navy
+    bg_bot = (17, 36, 64)      # #112440 deeper navy
+    white = (255, 255, 255)
+    spine = (232, 236, 242)
+    ink = (27, 54, 93)
+    green = (21, 127, 60)
+    red = (194, 53, 43)
 
     rows = []
     for y in range(size):
@@ -68,45 +65,36 @@ def render_icon(out: str, size: int):
             px = x / float(size)
             py = y / float(size)
 
-            dist_glow = math.hypot(px - 0.25, py - 0.2)
-            glow = max(0.0, 1.0 - dist_glow * 1.45) * 0.14
-            col = blend(base, (72, 168, 134), glow)
+            dist_glow = math.hypot(px - 0.25, py - 0.18)
+            glow = max(0.0, 1.0 - dist_glow * 1.5) * 0.12
+            col = blend(base, (96, 145, 204), glow)
 
-            d_back = sdf_round_rect(px, py, 0.525, 0.485, 0.225, 0.27, 0.045)
-            col = blend(col, (231, 226, 215), clamp(0.5 - d_back * size) * 0.24)
+            d_shadow = sdf_round_rect(px, py, 0.50, 0.525, 0.225, 0.275, 0.045)
+            col = blend(col, (8, 16, 30), clamp(0.5 - d_shadow * size * 0.22) * 0.35)
 
-            d_shadow = sdf_round_rect(px, py, 0.50, 0.525, 0.228, 0.275, 0.048)
-            col = blend(col, (4, 24, 18), clamp(0.5 - d_shadow * size * 0.22) * 0.32)
-
-            d_book = sdf_round_rect(px, py, 0.495, 0.50, 0.225, 0.275, 0.048)
-            col = blend(col, cream, clamp(0.5 - d_book * size))
+            d_book = sdf_round_rect(px, py, 0.50, 0.50, 0.225, 0.275, 0.045)
+            col = blend(col, white, clamp(0.5 - d_book * size))
 
             if d_book < 0:
-                d_spine = sdf_round_rect(px, py, 0.32, 0.50, 0.055, 0.275, 0.015)
-                col = blend(col, paper_shade, clamp(0.5 - d_spine * size))
+                d_spine = sdf_round_rect(px, py, 0.325, 0.50, 0.05, 0.275, 0.01)
+                col = blend(col, spine, clamp(0.5 - d_spine * size))
 
-                d_div = abs(px - 0.372) - 0.004
-                col = blend(col, (206, 200, 188), clamp(0.5 - d_div * size))
+                d_div = abs(px - 0.375) - 0.004
+                col = blend(col, (205, 212, 222), clamp(0.5 - d_div * size))
 
-                row_ys = [0.43, 0.515, 0.60, 0.675]
-                row_ws = [0.11, 0.09, 0.11, 0.065]
-                for ry, rw in zip(row_ys, row_ws):
-                    cx = 0.43 + rw
-                    d_line = sdf_round_rect(px, py, cx, ry, rw, 0.013, 0.013)
-                    col = blend(col, ink_line, clamp(0.5 - d_line * size) * (0.85 if ry == 0.43 else 0.24))
-
-                d_dot1 = math.hypot(px - 0.43, py - 0.515) - 0.015
-                d_dot2 = math.hypot(px - 0.43, py - 0.60) - 0.015
-                if d_dot1 < 0.005:
-                    col = blend(col, ink_line, clamp(0.5 - d_dot1 * size) * 0.9)
-                if d_dot2 < 0.005:
-                    col = blend(col, terracotta, clamp(0.5 - d_dot2 * size) * 0.9)
-
-            d_rib = sdf_round_rect(px, py, 0.625, 0.295, 0.032, 0.075, 0.008)
-            if d_rib < 0.004:
-                in_notch = py > 0.338 and abs(px - 0.625) < (py - 0.338) * 1.0
-                if not in_notch:
-                    col = blend(col, gold, clamp(0.5 - d_rib * size))
+                for ry, rw, dot_col, alpha in [
+                    (0.39, 0.115, None, 0.85),
+                    (0.49, 0.095, green, 0.24),
+                    (0.585, 0.11, red, 0.24),
+                    (0.675, 0.075, None, 0.18),
+                ]:
+                    cx = 0.435 + rw
+                    d_line = sdf_round_rect(px, py, cx, ry, rw, 0.014, 0.014)
+                    col = blend(col, ink, clamp(0.5 - d_line * size) * alpha)
+                    if dot_col is not None:
+                        d_dot = math.hypot(px - 0.435, py - ry) - 0.016
+                        if d_dot < 0.005:
+                            col = blend(col, dot_col, clamp(0.5 - d_dot * size) * 0.95)
 
             i = x * 3
             row[i] = col[0]
@@ -114,25 +102,46 @@ def render_icon(out: str, size: int):
             row[i + 2] = col[2]
         rows.append(row)
 
-    write_png(out, size, size, rows)
-    print(f"Generated {out} ({size}x{size})")
+    return make_png_bytes(size, size, rows)
+
+
+def write_file(path: str, data: bytes):
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(data)
+    print(f"Generated {path} ({len(data)} bytes)")
+
+
+def write_ico(path: str, sizes=(16, 32, 48, 64, 256)):
+    entries = []
+    images = []
+    offset = 6 + 16 * len(sizes)
+    for sz in sizes:
+        png = render_png_bytes(sz)
+        w = 0 if sz >= 256 else sz
+        h = 0 if sz >= 256 else sz
+        entries.append(struct.pack("<BBBBHHII", w, h, 0, 0, 1, 32, len(png), offset))
+        images.append(png)
+        offset += len(png)
+    header = struct.pack("<HHH", 0, 1, len(sizes))
+    write_file(path, header + b"".join(entries) + b"".join(images))
 
 
 def main():
-    if "--android" in sys.argv:
-        render_icon("assets/icon/icon.png", 512)
-        densities = {
-            "mipmap-mdpi": 48,
-            "mipmap-hdpi": 72,
-            "mipmap-xhdpi": 96,
-            "mipmap-xxhdpi": 144,
-            "mipmap-xxxhdpi": 192,
-        }
-        for folder, sz in densities.items():
-            render_icon(f"android/app/src/main/res/{folder}/ic_launcher.png", sz)
+    if "--all" in sys.argv:
+        write_file("assets/icon/icon.png", render_png_bytes(512))
+        for folder, sz in [
+            ("mipmap-mdpi", 48),
+            ("mipmap-hdpi", 72),
+            ("mipmap-xhdpi", 96),
+            ("mipmap-xxhdpi", 144),
+            ("mipmap-xxxhdpi", 192),
+        ]:
+            write_file(f"android/app/src/main/res/{folder}/ic_launcher.png", render_png_bytes(sz))
+        write_ico("windows/runner/resources/app_icon.ico")
     else:
         out = sys.argv[1] if len(sys.argv) > 1 else "assets/icon/icon.png"
-        render_icon(out, 512)
+        write_file(out, render_png_bytes(512))
 
 
 if __name__ == "__main__":

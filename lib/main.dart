@@ -1,11 +1,13 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:material_ui/material_ui.dart';
 import 'screens/archive_screen.dart';
 import 'screens/ledger_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/stats_screen.dart';
 import 'state/ledger_store.dart';
 import 'theme/hisobly_theme.dart';
+import 'widgets/add_debt_sheet.dart';
+import 'widgets/hisobly_widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -31,76 +33,177 @@ class HisoblyApp extends StatelessWidget {
           themeMode: store.darkMode ? ThemeMode.dark : ThemeMode.light,
           theme: HisoblyTheme.build(dark: false),
           darkTheme: HisoblyTheme.build(dark: true),
-          home: _MainShell(store: store),
+          home: _AdaptiveShell(store: store),
         );
       },
     );
   }
 }
 
-class _MainShell extends StatefulWidget {
+class _AdaptiveShell extends StatefulWidget {
   final LedgerStore store;
 
-  const _MainShell({required this.store});
+  const _AdaptiveShell({required this.store});
 
   @override
-  State<_MainShell> createState() => _MainShellState();
+  State<_AdaptiveShell> createState() => _AdaptiveShellState();
 }
 
-class _MainShellState extends State<_MainShell> {
+class _AdaptiveShellState extends State<_AdaptiveShell> {
   int _index = 0;
+
+  static const _navItems = <({IconData icon, IconData selectedIcon, String label})>[
+    (icon: Icons.menu_book_outlined, selectedIcon: Icons.menu_book_rounded, label: 'Книга'),
+    (icon: Icons.inventory_2_outlined, selectedIcon: Icons.inventory_2_rounded, label: 'Архив'),
+    (icon: Icons.bar_chart_outlined, selectedIcon: Icons.bar_chart_rounded, label: 'Отчёты'),
+    (icon: Icons.tune_outlined, selectedIcon: Icons.tune_rounded, label: 'Настройки'),
+  ];
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
 
-    return Scaffold(
-      body: IndexedStack(
-        index: _index,
-        children: [
-          LedgerScreen(store: widget.store),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isDesktop = constraints.maxWidth >= 840;
+        final pages = [
+          LedgerScreen(store: widget.store, isDesktop: isDesktop),
           ArchiveScreen(store: widget.store),
           StatsScreen(store: widget.store),
           SettingsScreen(store: widget.store),
-        ],
-      ),
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          color: p.surface,
-          border: Border(top: BorderSide(color: p.hairline)),
-        ),
-        child: NavigationBar(
-          selectedIndex: _index,
-          onDestinationSelected: (i) => setState(() => _index = i),
-          backgroundColor: p.surface,
-          indicatorColor: p.brandSoft,
-          height: 68,
-          elevation: 0,
-          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-          destinations: [
-            NavigationDestination(
-              icon: Icon(Icons.menu_book_outlined, color: p.inkSecondary),
-              selectedIcon: Icon(Icons.menu_book_rounded, color: p.brand),
-              label: 'Книга',
+        ];
+
+        if (isDesktop) {
+          return Scaffold(
+            body: Row(
+              children: [
+                Container(
+                  width: 204,
+                  decoration: BoxDecoration(
+                    color: p.surface,
+                    border: Border(right: BorderSide(color: p.hairline)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+                        child: Row(
+                          children: [
+                            const HisoblyLogoMark(size: 30),
+                            const SizedBox(width: 9),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Hisobly', style: TextStyle(color: p.ink, fontSize: 16, fontWeight: FontWeight.w800)),
+                                  Text(
+                                    widget.store.shopName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(color: p.inkSecondary, fontSize: 11),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: SizedBox(
+                          height: 38,
+                          child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: p.brand,
+                              foregroundColor: p.brandOn,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                              textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                            ),
+                            onPressed: () => showAddDebtSheet(context, widget.store),
+                            icon: const Icon(Icons.add_rounded, size: 18),
+                            label: const Text('Новый долг'),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      for (var i = 0; i < _navItems.length; i++)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          child: Material(
+                            color: _index == i ? p.brandSoft : Colors.transparent,
+                            borderRadius: BorderRadius.circular(9),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(9),
+                              onTap: () => setState(() => _index = i),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      _index == i ? _navItems[i].selectedIcon : _navItems[i].icon,
+                                      size: 19,
+                                      color: _index == i ? p.brand : p.inkSecondary,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Text(
+                                      _navItems[i].label,
+                                      style: TextStyle(
+                                        color: _index == i ? p.brand : p.ink,
+                                        fontSize: 13.5,
+                                        fontWeight: _index == i ? FontWeight.w700 : FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      const Spacer(),
+                      Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Text(
+                          '${widget.store.customers.length} кл. · ${widget.store.transactions.length} опер.',
+                          style: TextStyle(color: p.inkTertiary, fontSize: 11, fontFeatures: HisoblyTheme.tabular),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(child: IndexedStack(index: _index, children: pages)),
+              ],
             ),
-            NavigationDestination(
-              icon: Icon(Icons.inventory_2_outlined, color: p.inkSecondary),
-              selectedIcon: Icon(Icons.inventory_2_rounded, color: p.brand),
-              label: 'Архив',
+          );
+        }
+
+        return Scaffold(
+          body: IndexedStack(index: _index, children: pages),
+          bottomNavigationBar: Container(
+            decoration: BoxDecoration(
+              color: p.surface,
+              border: Border(top: BorderSide(color: p.hairline)),
             ),
-            NavigationDestination(
-              icon: Icon(Icons.bar_chart_outlined, color: p.inkSecondary),
-              selectedIcon: Icon(Icons.bar_chart_rounded, color: p.brand),
-              label: 'Отчёты',
+            child: NavigationBar(
+              selectedIndex: _index,
+              onDestinationSelected: (i) => setState(() => _index = i),
+              backgroundColor: p.surface,
+              indicatorColor: p.brandSoft,
+              height: 58,
+              elevation: 0,
+              labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+              destinations: [
+                for (final item in _navItems)
+                  NavigationDestination(
+                    icon: Icon(item.icon, size: 21, color: p.inkSecondary),
+                    selectedIcon: Icon(item.selectedIcon, size: 21, color: p.brand),
+                    label: item.label,
+                  ),
+              ],
             ),
-            NavigationDestination(
-              icon: Icon(Icons.tune_outlined, color: p.inkSecondary),
-              selectedIcon: Icon(Icons.tune_rounded, color: p.brand),
-              label: 'Настройки',
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }

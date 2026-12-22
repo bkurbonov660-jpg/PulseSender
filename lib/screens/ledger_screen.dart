@@ -8,8 +8,13 @@ import 'customer_archive_screen.dart';
 
 class LedgerScreen extends StatefulWidget {
   final LedgerStore store;
+  final bool isDesktop;
 
-  const LedgerScreen({super.key, required this.store});
+  const LedgerScreen({
+    super.key,
+    required this.store,
+    this.isDesktop = false,
+  });
 
   @override
   State<LedgerScreen> createState() => _LedgerScreenState();
@@ -17,6 +22,7 @@ class LedgerScreen extends StatefulWidget {
 
 class _LedgerScreenState extends State<LedgerScreen> {
   final _searchCtrl = TextEditingController();
+  String? _selectedCustomerId;
 
   @override
   void dispose() {
@@ -25,6 +31,10 @@ class _LedgerScreenState extends State<LedgerScreen> {
   }
 
   void _openCustomer(BuildContext context, Customer customer) {
+    if (widget.isDesktop) {
+      setState(() => _selectedCustomerId = customer.id);
+      return;
+    }
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => CustomerArchiveScreen(
@@ -39,53 +49,42 @@ class _LedgerScreenState extends State<LedgerScreen> {
     final p = context.palette;
     await showModalBottomSheet<void>(
       context: context,
+      constraints: const BoxConstraints(maxWidth: 420),
       backgroundColor: Colors.transparent,
       builder: (ctx) => Container(
         decoration: BoxDecoration(
           color: p.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
           border: Border(top: BorderSide(color: p.hairline)),
         ),
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 18),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: Container(
-                width: 38,
-                height: 4,
-                decoration: BoxDecoration(color: p.hairline, borderRadius: BorderRadius.circular(99)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
+              child: Text(
+                'Сортировка',
+                style: TextStyle(color: p.ink, fontSize: 16, fontWeight: FontWeight.w700),
               ),
             ),
-            const SizedBox(height: 16),
-            Text(
-              'Сортировка списка',
-              style: TextStyle(color: p.ink, fontSize: 18, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 10),
             ...CustomerSort.values.map((sort) {
               final selected = widget.store.customerSort == sort;
               return ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                dense: true,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 tileColor: selected ? p.brandSoft : Colors.transparent,
-                leading: Icon(
-                  _sortIcon(sort),
-                  color: selected ? p.brand : p.inkSecondary,
-                  size: 21,
-                ),
+                leading: Icon(_sortIcon(sort), size: 19, color: selected ? p.brand : p.inkSecondary),
                 title: Text(
                   sort.label,
                   style: TextStyle(
                     color: selected ? p.brand : p.ink,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                    fontSize: 14.5,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    fontSize: 13.5,
                   ),
                 ),
-                trailing: selected
-                    ? Icon(Icons.check_rounded, color: p.brand, size: 21)
-                    : null,
+                trailing: selected ? Icon(Icons.check_rounded, size: 18, color: p.brand) : null,
                 onTap: () {
                   widget.store.setCustomerSort(sort);
                   Navigator.of(ctx).pop();
@@ -119,568 +118,393 @@ class _LedgerScreenState extends State<LedgerScreen> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final store = widget.store;
-    final currency = store.currency;
-    final totalDebt = store.totalOutstandingDebt;
-    final totalPaid = store.totalRepaidEver;
-    final top = store.topDebtor;
     final items = store.filteredSummaries;
 
+    // Auto-select first client on desktop if selection is empty/deleted
+    String? effectiveSelectedId = _selectedCustomerId;
+    if (widget.isDesktop) {
+      final exists = effectiveSelectedId != null && store.findCustomerById(effectiveSelectedId) != null;
+      if (!exists && items.isNotEmpty) {
+        effectiveSelectedId = items.first.customer.id;
+      } else if (!exists) {
+        effectiveSelectedId = null;
+      }
+    }
+
+    final listPane = _buildListPane(context, items, effectiveSelectedId);
+
+    if (widget.isDesktop) {
+      return Scaffold(
+        body: Row(
+          children: [
+            SizedBox(width: 400, child: listPane),
+            VerticalDivider(width: 1, thickness: 1, color: p.hairline),
+            Expanded(
+              child: effectiveSelectedId != null
+                  ? CustomerArchiveScreen(
+                      key: ValueKey(effectiveSelectedId),
+                      store: store,
+                      customerId: effectiveSelectedId,
+                      embedded: true,
+                    )
+                  : const EmptyStateBlock(
+                      icon: Icons.menu_book_outlined,
+                      title: 'Выберите клиента',
+                      subtitle: 'Или нажмите «+ Долг»',
+                    ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: CustomScrollView(
-          slivers: [
-            // Header
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
-              sliver: SliverToBoxAdapter(
-                child: Row(
-                  children: [
-                    const HisoblyLogoMark(size: 38),
-                    const SizedBox(width: 11),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Hisobly',
-                            style: TextStyle(
-                              color: p.ink,
-                              fontSize: 20,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.5,
-                              height: 1.05,
-                            ),
-                          ),
-                          Text(
-                            store.shopName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: p.inkSecondary,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Сортировка',
-                      onPressed: () => _openSortSheet(context),
-                      style: IconButton.styleFrom(
-                        backgroundColor: p.surface,
-                        side: BorderSide(color: p.hairline),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
-                      ),
-                      icon: Icon(Icons.swap_vert_rounded, color: p.ink, size: 21),
-                    ),
-                  ],
-                ),
-              ),
+      body: SafeArea(bottom: false, child: listPane),
+      floatingActionButton: FloatingActionButton.extended(
+        backgroundColor: p.brand,
+        foregroundColor: p.brandOn,
+        elevation: 2,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        onPressed: () => _onAddDebt(context),
+        icon: const Icon(Icons.add_rounded, size: 20),
+        label: const Text('Долг', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+      ),
+    );
+  }
+
+  Future<void> _onAddDebt(BuildContext context) async {
+    final customer = await showAddDebtSheet(context, widget.store);
+    if (customer != null && context.mounted) {
+      if (widget.isDesktop) {
+        setState(() => _selectedCustomerId = customer.id);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Добавлено: ${customer.name}'),
+            action: SnackBarAction(
+              label: 'Открыть',
+              textColor: Colors.lightBlueAccent,
+              onPressed: () => _openCustomer(context, customer),
             ),
+          ),
+        );
+      }
+    }
+  }
 
-            // Демо-баннер (деликатный, убирается в 1 нажатие)
-            if (store.isDemoData)
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
-                sliver: SliverToBoxAdapter(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: p.brassSoft,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: p.brass.withValues(alpha: 0.25)),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(Icons.auto_awesome_outlined, size: 17, color: p.brass),
-                        const SizedBox(width: 9),
-                        Expanded(
-                          child: Text(
-                            'Показаны примеры записей для знакомства',
-                            style: TextStyle(
-                              color: p.brass,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        TextButton(
-                          style: TextButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            foregroundColor: p.brass,
-                          ),
-                          onPressed: () async {
-                            final ok = await showDialog<bool>(
-                              context: context,
-                              builder: (d) => AlertDialog(
-                                title: const Text('Очистить примеры?'),
-                                content: const Text('Книга станет пустой — можно начинать вводить реальных клиентов.'),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () => Navigator.of(d).pop(false),
-                                    child: const Text('Отмена'),
-                                  ),
-                                  FilledButton(
-                                    style: FilledButton.styleFrom(backgroundColor: p.brand),
-                                    onPressed: () => Navigator.of(d).pop(true),
-                                    child: const Text('Очистить'),
-                                  ),
-                                ],
-                              ),
-                            );
-                            if (ok == true) {
-                              await store.clearAllData();
-                            }
-                          },
-                          child: const Text('Очистить', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
+  Widget _buildListPane(
+    BuildContext context,
+    List<CustomerSummary> items,
+    String? selectedId,
+  ) {
+    final p = context.palette;
+    final store = widget.store;
+    final currency = store.currency;
+    final top = store.topDebtor;
 
-            // Hero balance card
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
-              sliver: SliverToBoxAdapter(
-                child: Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: p.heroBg,
-                    borderRadius: BorderRadius.circular(24),
-                    boxShadow: [
-                      BoxShadow(
-                        color: p.heroBg.withValues(alpha: 0.24),
-                        blurRadius: 18,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Text(
-                            'ВСЕГО В ДОЛГ У КЛИЕНТОВ',
-                            style: TextStyle(
-                              color: p.heroSubtext,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 1.0,
-                            ),
-                          ),
-                          const Spacer(),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              '${store.activeDebtorsCount} должн.',
-                              style: TextStyle(
-                                color: p.heroText,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                                fontFeatures: HisoblyTheme.tabular,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        MoneyFmt.format(totalDebt, currency),
-                        style: TextStyle(
-                          color: p.heroText,
-                          fontSize: 34,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -1.1,
-                          fontFeatures: HisoblyTheme.tabular,
-                        ),
-                      ),
-                      const SizedBox(height: 15),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(99),
-                        child: LinearProgressIndicator(
-                          value: store.globalRepaidRatio,
-                          minHeight: 6,
-                          backgroundColor: Colors.white.withValues(alpha: 0.14),
-                          valueColor: const AlwaysStoppedAnimation(Color(0xFF5AD4A2)),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Погашено всего',
-                                  style: TextStyle(color: p.heroSubtext, fontSize: 11.5),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  MoneyFmt.format(totalPaid, currency),
-                                  style: const TextStyle(
-                                    color: Color(0xFF7DE2B8),
-                                    fontSize: 15.5,
-                                    fontWeight: FontWeight.w800,
-                                    fontFeatures: HisoblyTheme.tabular,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Возвратность',
-                                  style: TextStyle(color: p.heroSubtext, fontSize: 11.5),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${(store.globalRepaidRatio * 100).round()}% · ${store.closedCustomersCount} закр.',
-                                  style: TextStyle(
-                                    color: p.heroText,
-                                    fontSize: 15.5,
-                                    fontWeight: FontWeight.w800,
-                                    fontFeatures: HisoblyTheme.tabular,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-
-            // Spotlight: У кого самый большой долг
-            if (top != null)
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
-                sliver: SliverToBoxAdapter(
-                  child: LedgerCard(
-                    color: p.brassSoft,
-                    border: Border.all(color: p.brass.withValues(alpha: 0.25)),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                    radius: 18,
-                    onTap: () => _openCustomer(context, top.customer),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                            color: p.brass.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(11),
-                          ),
-                          child: Icon(Icons.workspace_premium_rounded, color: p.brass, size: 20),
-                        ),
-                        const SizedBox(width: 11),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Самый большой долг',
-                                style: TextStyle(
-                                  color: p.brass,
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 0.1,
-                                ),
-                              ),
-                              Text(
-                                top.customer.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: p.ink,
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text(
-                              MoneyFmt.format(top.balance, currency),
-                              style: TextStyle(
-                                color: p.debt,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w800,
-                                fontFeatures: HisoblyTheme.tabular,
-                              ),
-                            ),
-                            if (totalDebt > 0)
-                              Text(
-                                '${((top.balance / totalDebt) * 100).round()}% книги',
-                                style: TextStyle(
-                                  color: p.inkSecondary,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  fontFeatures: HisoblyTheme.tabular,
-                                ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(width: 4),
-                        Icon(Icons.chevron_right_rounded, color: p.brass, size: 20),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-
-            // Search bar
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
-              sliver: SliverToBoxAdapter(
-                child: TextField(
-                  controller: _searchCtrl,
-                  onChanged: store.setSearchQuery,
-                  decoration: InputDecoration(
-                    hintText: 'Поиск по имени, телефону или адресу...',
-                    fillColor: p.surface,
-                    prefixIcon: Icon(Icons.search_rounded, color: p.inkSecondary, size: 21),
-                    suffixIcon: store.searchQuery.isNotEmpty
-                        ? IconButton(
-                            onPressed: () {
-                              _searchCtrl.clear();
-                              store.setSearchQuery('');
-                            },
-                            icon: Icon(Icons.close_rounded, color: p.inkSecondary, size: 19),
-                          )
-                        : null,
-                  ),
-                ),
-              ),
-            ),
-
-            // Filter chips + active sort indicator
-            SliverPadding(
-              padding: const EdgeInsets.only(top: 12),
-              sliver: SliverToBoxAdapter(
-                child: SizedBox(
-                  height: 38,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 18),
-                    children: [
-                      // Quick Sort Pill
-                      GestureDetector(
-                        onTap: () => _openSortSheet(context),
-                        child: Container(
-                          margin: const EdgeInsets.only(right: 8),
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: p.brandSoft,
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: p.brand.withValues(alpha: 0.25)),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(_sortIcon(store.customerSort), size: 15, color: p.brand),
-                              const SizedBox(width: 5),
-                              Text(
-                                _shortSortLabel(store.customerSort),
-                                style: TextStyle(
-                                  color: p.brand,
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      ...CustomerFilter.values.map((f) {
-                        final selected = store.customerFilter == f;
-                        final count = _filterCount(store, f);
-                        return GestureDetector(
-                          onTap: () => store.setCustomerFilter(f),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 160),
-                            margin: const EdgeInsets.only(right: 8),
-                            padding: const EdgeInsets.symmetric(horizontal: 13),
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: selected ? p.ink : p.surface,
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(color: selected ? p.ink : p.hairline),
-                            ),
-                            child: Text(
-                              count != null ? '${f.label} · $count' : f.label,
-                              style: TextStyle(
-                                color: selected ? p.canvas : p.inkSecondary,
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                fontFeatures: HisoblyTheme.tabular,
-                              ),
-                            ),
-                          ),
-                        );
-                      }),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-
-            // Section header
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(18, 16, 18, 10),
-              sliver: SliverToBoxAdapter(
-                child: Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Compact classic header
+        Container(
+          padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+          decoration: BoxDecoration(
+            color: p.surface,
+            border: Border(bottom: BorderSide(color: p.hairline)),
+          ),
+          child: Row(
+            children: [
+              if (!widget.isDesktop) ...[
+                const HisoblyLogoMark(size: 28),
+                const SizedBox(width: 9),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Клиенты',
+                      widget.isDesktop ? 'Книга долгов' : 'Hisobly',
                       style: TextStyle(
                         color: p.ink,
                         fontSize: 16.5,
                         fontWeight: FontWeight.w800,
                         letterSpacing: -0.3,
+                        height: 1.05,
                       ),
                     ),
-                    const SizedBox(width: 8),
                     Text(
-                      '${items.length}',
-                      style: TextStyle(
-                        color: p.inkTertiary,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        fontFeatures: HisoblyTheme.tabular,
-                      ),
+                      store.shopName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: p.inkSecondary, fontSize: 11.5),
                     ),
-                    const Spacer(),
-                    if (store.customerFilter == CustomerFilter.large)
-                      Text(
-                        'от ${MoneyFmt.format(store.largeDebtThreshold, currency)}',
-                        style: TextStyle(color: p.inkTertiary, fontSize: 12, fontFeatures: HisoblyTheme.tabular),
-                      ),
                   ],
                 ),
               ),
-            ),
+              if (store.isDemoData)
+                TextButton(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    foregroundColor: p.brass,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  onPressed: () => store.clearAllData(),
+                  child: const Text('Очистить демо', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: 'Сортировка',
+                onPressed: () => _openSortSheet(context),
+                icon: Icon(Icons.swap_vert_rounded, color: p.ink, size: 20),
+              ),
+            ],
+          ),
+        ),
 
-            // Customer list
-            if (items.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: EmptyStateBlock(
-                  icon: Icons.menu_book_outlined,
-                  title: store.customers.isEmpty
-                      ? 'Книга долгов пока пуста'
-                      : 'По фильтру ничего не найдено',
-                  subtitle: store.customers.isEmpty
-                      ? 'Нажмите «Записать долг», чтобы добавить первого клиента — вся история будет храниться в одном архиве.'
-                      : 'Попробуйте изменить поиск или переключить фильтр на «Все».',
-                  action: store.customers.isEmpty
-                      ? FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: p.brand,
-                            foregroundColor: p.brandOn,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                          ),
-                          onPressed: () => showAddDebtSheet(context, store),
-                          icon: const Icon(Icons.add_rounded),
-                          label: const Text('Записать первый долг', style: TextStyle(fontWeight: FontWeight.w700)),
-                        )
-                      : OutlinedButton(
+        // Scrollable compact body
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 88),
+            children: [
+              // Compact classic 3-column summary strip
+              LedgerCard(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _SummaryCell(
+                        label: 'Долг',
+                        value: MoneyFmt.format(store.totalOutstandingDebt, currency),
+                        color: p.debt,
+                      ),
+                    ),
+                    Container(width: 1, height: 28, color: p.hairline),
+                    Expanded(
+                      child: _SummaryCell(
+                        label: 'Погашено',
+                        value: MoneyFmt.format(store.totalRepaidEver, currency),
+                        color: p.paid,
+                        center: true,
+                      ),
+                    ),
+                    Container(width: 1, height: 28, color: p.hairline),
+                    Expanded(
+                      child: _SummaryCell(
+                        label: 'Должников',
+                        value: '${store.activeDebtorsCount}',
+                        color: p.ink,
+                        end: true,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // Slim 1-line top debtor strip
+              if (top != null) ...[
+                const SizedBox(height: 8),
+                LedgerCard(
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                  color: p.brassSoft,
+                  border: Border.all(color: p.brass.withValues(alpha: 0.25)),
+                  radius: 10,
+                  onTap: () => _openCustomer(context, top.customer),
+                  child: Row(
+                    children: [
+                      Icon(Icons.star_rounded, size: 15, color: p.brass),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Топ:',
+                        style: TextStyle(color: p.brass, fontSize: 12, fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          top.customer.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: p.ink, fontSize: 12.5, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      Text(
+                        MoneyFmt.format(top.balance, currency),
+                        style: TextStyle(
+                          color: p.debt,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          fontFeatures: HisoblyTheme.tabular,
+                        ),
+                      ),
+                      Icon(Icons.chevron_right_rounded, size: 16, color: p.brass),
+                    ],
+                  ),
+                ),
+              ],
+
+              const SizedBox(height: 9),
+
+              // Search input
+              TextField(
+                controller: _searchCtrl,
+                onChanged: store.setSearchQuery,
+                style: TextStyle(color: p.ink, fontSize: 13.5),
+                decoration: InputDecoration(
+                  hintText: 'Поиск: имя, телефон, адрес',
+                  prefixIcon: Icon(Icons.search_rounded, size: 18, color: p.inkSecondary),
+                  prefixIconConstraints: const BoxConstraints(minWidth: 38, minHeight: 36),
+                  suffixIcon: store.searchQuery.isNotEmpty
+                      ? IconButton(
+                          visualDensity: VisualDensity.compact,
                           onPressed: () {
                             _searchCtrl.clear();
                             store.setSearchQuery('');
-                            store.setCustomerFilter(CustomerFilter.all);
                           },
-                          child: const Text('Сбросить фильтры'),
+                          icon: Icon(Icons.close_rounded, size: 16, color: p.inkSecondary),
+                        )
+                      : null,
+                ),
+              ),
+
+              const SizedBox(height: 8),
+
+              // Single compact chip strip (sort + filters)
+              SizedBox(
+                height: 30,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    GestureDetector(
+                      onTap: () => _openSortSheet(context),
+                      child: Container(
+                        margin: const EdgeInsets.only(right: 6),
+                        padding: const EdgeInsets.symmetric(horizontal: 9),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: p.brandSoft,
+                          borderRadius: BorderRadius.circular(8),
                         ),
-                ),
-              )
-            else
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(18, 0, 18, 104),
-                sliver: SliverList.separated(
-                  itemCount: items.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 10),
-                  itemBuilder: (context, idx) {
-                    final s = items[idx];
-                    final isTop = top != null && s.customer.id == top.customer.id;
-                    return _CustomerRowCard(
-                      summary: s,
-                      currency: currency,
-                      isTopDebtor: isTop,
-                      isLargeDebt: s.balance >= store.largeDebtThreshold,
-                      onTap: () => _openCustomer(context, s.customer),
-                      onQuickRepay: s.isActiveDebtor
-                          ? () => showAddPaymentSheet(context, store, s)
-                          : null,
-                    );
-                  },
-                ),
-              ),
-          ],
-        ),
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: p.brand,
-        foregroundColor: p.brandOn,
-        elevation: 3,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        onPressed: () async {
-          final customer = await showAddDebtSheet(context, store);
-          if (customer != null && context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('Записано в архив «${customer.name}»'),
-                action: SnackBarAction(
-                  label: 'Открыть',
-                  textColor: const Color(0xFF7DE2B8),
-                  onPressed: () => _openCustomer(context, customer),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(_sortIcon(store.customerSort), size: 13, color: p.brand),
+                            const SizedBox(width: 4),
+                            Text(
+                              _shortSortLabel(store.customerSort),
+                              style: TextStyle(color: p.brand, fontSize: 11.5, fontWeight: FontWeight.w700),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    ...CustomerFilter.values.map((f) {
+                      final selected = store.customerFilter == f;
+                      final count = _filterCount(store, f);
+                      return GestureDetector(
+                        onTap: () => store.setCustomerFilter(f),
+                        child: Container(
+                          margin: const EdgeInsets.only(right: 6),
+                          padding: const EdgeInsets.symmetric(horizontal: 9),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: selected ? p.brand : p.surface,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: selected ? p.brand : p.hairline),
+                          ),
+                          child: Text(
+                            count != null ? '${_shortFilterLabel(f)} $count' : _shortFilterLabel(f),
+                            style: TextStyle(
+                              color: selected ? p.brandOn : p.inkSecondary,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: HisoblyTheme.tabular,
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+                  ],
                 ),
               ),
-            );
-          }
-        },
-        icon: const Icon(Icons.add_rounded, size: 22),
-        label: const Text(
-          'Долг',
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+
+              const SizedBox(height: 10),
+
+              // Classic single-container dense client list
+              if (items.isEmpty)
+                LedgerCard(
+                  child: EmptyStateBlock(
+                    icon: Icons.menu_book_outlined,
+                    title: store.customers.isEmpty ? 'Список пуст' : 'Не найдено',
+                    action: store.customers.isEmpty
+                        ? FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: p.brand,
+                              foregroundColor: p.brandOn,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                            ),
+                            onPressed: () => _onAddDebt(context),
+                            icon: const Icon(Icons.add_rounded, size: 18),
+                            label: const Text('Добавить долг'),
+                          )
+                        : TextButton(
+                            onPressed: () {
+                              _searchCtrl.clear();
+                              store.setSearchQuery('');
+                              store.setCustomerFilter(CustomerFilter.all);
+                            },
+                            child: const Text('Сбросить'),
+                          ),
+                  ),
+                )
+              else
+                LedgerCard(
+                  padding: EdgeInsets.zero,
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < items.length; i++) ...[
+                        _CompactClientRow(
+                          summary: items[i],
+                          currency: currency,
+                          selected: widget.isDesktop && items[i].customer.id == selectedId,
+                          isTop: top != null && items[i].customer.id == top.customer.id,
+                          onTap: () => _openCustomer(context, items[i].customer),
+                        ),
+                        if (i < items.length - 1) Divider(color: p.hairline, indent: 58),
+                      ],
+                    ],
+                  ),
+                ),
+            ],
+          ),
         ),
-      ),
+      ],
     );
+  }
+
+  String _shortFilterLabel(CustomerFilter f) {
+    switch (f) {
+      case CustomerFilter.all:
+        return 'Все';
+      case CustomerFilter.active:
+        return 'Должны';
+      case CustomerFilter.large:
+        return 'Крупные';
+      case CustomerFilter.closed:
+        return 'Погашено';
+      case CustomerFilter.recent7d:
+        return '7 дн.';
+    }
   }
 
   String _shortSortLabel(CustomerSort sort) {
     switch (sort) {
       case CustomerSort.highestDebt:
-        return 'Больший долг';
+        return 'Макс. долг';
       case CustomerSort.lowestDebt:
-        return 'Меньший долг';
+        return 'Мин. долг';
       case CustomerSort.newestActivity:
-        return 'Недавние';
+        return 'Новые';
       case CustomerSort.oldestActivity:
-        return 'Давние';
+        return 'Старые';
       case CustomerSort.nameAsc:
         return 'А–Я';
       case CustomerSort.mostOperations:
@@ -704,38 +528,88 @@ class _LedgerScreenState extends State<LedgerScreen> {
   }
 }
 
-class _CustomerRowCard extends StatelessWidget {
+class _SummaryCell extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color color;
+  final bool center;
+  final bool end;
+
+  const _SummaryCell({
+    required this.label,
+    required this.value,
+    required this.color,
+    this.center = false,
+    this.end = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final align = end
+        ? CrossAxisAlignment.end
+        : (center ? CrossAxisAlignment.center : CrossAxisAlignment.start);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: Column(
+        crossAxisAlignment: align,
+        children: [
+          Text(label, style: TextStyle(color: context.palette.inkSecondary, fontSize: 11)),
+          const SizedBox(height: 1),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              style: TextStyle(
+                color: color,
+                fontSize: 14.5,
+                fontWeight: FontWeight.w800,
+                fontFeatures: HisoblyTheme.tabular,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CompactClientRow extends StatelessWidget {
   final CustomerSummary summary;
   final CurrencyOption currency;
-  final bool isTopDebtor;
-  final bool isLargeDebt;
+  final bool selected;
+  final bool isTop;
   final VoidCallback onTap;
-  final VoidCallback? onQuickRepay;
 
-  const _CustomerRowCard({
+  const _CompactClientRow({
     required this.summary,
     required this.currency,
-    required this.isTopDebtor,
-    required this.isLargeDebt,
+    required this.selected,
+    required this.isTop,
     required this.onTap,
-    this.onQuickRepay,
   });
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final c = summary.customer;
+    final subParts = <String>[
+      '${summary.totalOperations} опер.',
+      if (c.address != null && c.address!.isNotEmpty)
+        c.address!
+      else if (c.phone != null && c.phone!.isNotEmpty)
+        c.phone!,
+    ];
 
-    return LedgerCard(
-      padding: const EdgeInsets.all(14),
-      radius: 20,
-      onTap: onTap,
-      child: Column(
-        children: [
-          Row(
+    return Material(
+      color: selected ? p.brandSoft : Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          child: Row(
             children: [
-              CustomerMonogram(name: c.name, size: 46, isClosed: summary.isClosed),
-              const SizedBox(width: 12),
+              CustomerMonogram(name: c.name, size: 36, isClosed: summary.isClosed),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -749,149 +623,58 @@ class _CustomerRowCard extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: p.ink,
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.2,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
-                        if (isTopDebtor) ...[
-                          const SizedBox(width: 6),
-                          Icon(Icons.workspace_premium_rounded, size: 16, color: p.brass),
+                        if (isTop) ...[
+                          const SizedBox(width: 4),
+                          Icon(Icons.star_rounded, size: 13.5, color: p.brass),
                         ],
                       ],
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 1),
                     Text(
-                      _subtitleText(),
+                      subParts.join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: p.inkSecondary,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w500,
-                      ),
+                      style: TextStyle(color: p.inkSecondary, fontSize: 11.5),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   if (summary.isClosed)
-                    StatusPill(
-                      label: 'Погашено',
-                      color: p.paid,
-                      background: p.paidSoft,
-                      icon: Icons.check_rounded,
-                    )
+                    StatusPill(label: 'Погашено', color: p.paid, background: p.paidSoft)
                   else
                     Text(
                       MoneyFmt.format(summary.balance.abs(), currency),
                       style: TextStyle(
                         color: summary.isAdvance ? p.paid : p.debt,
-                        fontSize: 16.5,
+                        fontSize: 14.5,
                         fontWeight: FontWeight.w800,
                         fontFeatures: HisoblyTheme.tabular,
                       ),
                     ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 1),
                   Text(
-                    summary.isClosed && summary.lastPaymentAt != null
-                        ? MoneyFmt.dateRu(summary.lastPaymentAt!)
-                        : (isLargeDebt ? 'Крупный долг' : MoneyFmt.dateRu(summary.lastActivityAt)),
-                    style: TextStyle(
-                      color: isLargeDebt && !summary.isClosed ? p.brass : p.inkTertiary,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
+                    MoneyFmt.dateRu(
+                      summary.isClosed && summary.lastPaymentAt != null
+                          ? summary.lastPaymentAt!
+                          : summary.lastActivityAt,
                     ),
+                    style: TextStyle(color: p.inkTertiary, fontSize: 11),
                   ),
                 ],
               ),
             ],
           ),
-          // Полоска прогресса погашения, если клиент уже частично возвращал долг
-          if (summary.isActiveDebtor && summary.totalPaid > 0.009) ...[
-            const SizedBox(height: 11),
-            Row(
-              children: [
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(99),
-                    child: LinearProgressIndicator(
-                      value: summary.repaidRatio,
-                      minHeight: 4.5,
-                      backgroundColor: p.surfaceMuted,
-                      valueColor: AlwaysStoppedAnimation(p.paid),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  'погасил ${MoneyFmt.shortNumber(summary.totalPaid)}',
-                  style: TextStyle(
-                    color: p.paid,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: HisoblyTheme.tabular,
-                  ),
-                ),
-                if (onQuickRepay != null) ...[
-                  const SizedBox(width: 8),
-                  GestureDetector(
-                    onTap: onQuickRepay,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
-                      decoration: BoxDecoration(
-                        color: p.paidSoft,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        'Погасить',
-                        style: TextStyle(color: p.paid, fontSize: 11, fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ] else if (summary.isActiveDebtor && onQuickRepay != null) ...[
-            const SizedBox(height: 9),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                GestureDetector(
-                  onTap: onQuickRepay,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: p.surfaceMuted,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      'Записать оплату',
-                      style: TextStyle(color: p.ink, fontSize: 11.5, fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ],
+        ),
       ),
     );
-  }
-
-  String _subtitleText() {
-    final ops = '${summary.totalOperations} опер.';
-    final c = summary.customer;
-    if (c.address != null && c.address!.isNotEmpty) {
-      return '$ops · ${c.address}';
-    }
-    if (c.phone != null && c.phone!.isNotEmpty) {
-      return '$ops · ${c.phone}';
-    }
-    return summary.isClosed ? 'Архив · $ops' : ops;
   }
 }
