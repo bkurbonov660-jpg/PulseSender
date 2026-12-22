@@ -22,7 +22,7 @@ class CustomerArchiveScreen extends StatefulWidget {
 }
 
 class _CustomerArchiveScreenState extends State<CustomerArchiveScreen> {
-  int _tab = 0; // 0=все, 1=долги, 2=оплаты
+  int _tab = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -48,218 +48,285 @@ class _CustomerArchiveScreenState extends State<CustomerArchiveScreen> {
 
         final body = Column(
           children: [
-            // Compact header bar when embedded in desktop split view
             if (widget.embedded)
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
                 decoration: BoxDecoration(
                   color: p.surface,
                   border: Border(bottom: BorderSide(color: p.hairline)),
                 ),
                 child: Row(
                   children: [
-                    CustomerMonogram(name: c.name, size: 34, isClosed: summary.isClosed),
-                    const SizedBox(width: 10),
+                    CustomerMonogram(name: c.name, size: 36, isClosed: summary.isClosed),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            c.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: p.ink, fontSize: 15.5, fontWeight: FontWeight.w700),
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  c.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(color: p.ink, fontSize: 16, fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              const HelpHintButton(
+                                size: 18,
+                                title: 'Карточка клиента',
+                                tips: [
+                                  'Все долги и оплаты этого человека хранятся в одной истории.',
+                                  'Нажмите на любую запись ниже, чтобы изменить сумму, дату или удалить.',
+                                  'Когда долг полностью погашен, кнопка «Погасить» скрывается, а карточка уходит в Архив.',
+                                ],
+                              ),
+                            ],
                           ),
                           if (c.phone != null || c.address != null)
                             Text(
                               [?c.phone, ?c.address].join(' · '),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: p.inkSecondary, fontSize: 11.5),
+                              style: TextStyle(color: p.inkSecondary, fontSize: 12),
                             ),
                         ],
                       ),
                     ),
                     IconButton(
                       visualDensity: VisualDensity.compact,
-                      tooltip: 'Изменить',
+                      tooltip: 'Изменить данные',
                       onPressed: () => showEditCustomerSheet(context, widget.store, c),
-                      icon: Icon(Icons.edit_outlined, size: 18, color: p.inkSecondary),
+                      icon: Icon(Icons.edit_outlined, size: 19, color: p.inkSecondary),
                     ),
                     IconButton(
                       visualDensity: VisualDensity.compact,
-                      tooltip: 'Удалить',
+                      tooltip: 'Удалить клиента',
                       onPressed: () => _confirmDelete(context, c),
-                      icon: Icon(Icons.delete_outline_rounded, size: 18, color: p.debt),
+                      icon: Icon(Icons.delete_outline_rounded, size: 19, color: p.debt),
                     ),
                   ],
                 ),
               ),
-
             Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
-                children: [
-                  // Classic compact 3-column summary
-                  LedgerCard(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-                    child: Column(
-                      children: [
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 720),
+                  child: ListView(
+                    padding: EdgeInsets.fromLTRB(
+                      widget.embedded ? 18 : 12,
+                      14,
+                      widget.embedded ? 18 : 12,
+                      24,
+                    ),
+                    children: [
+                      LedgerCard(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        child: Column(
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: _CompactMetric(
+                                    label: summary.isClosed ? 'Статус' : 'Остаток долга',
+                                    value: summary.isClosed
+                                        ? 'Закрыто'
+                                        : MoneyFmt.format(summary.balance, currency),
+                                    color: summary.isClosed ? p.paid : p.debt,
+                                  ),
+                                ),
+                                Container(width: 1, height: 32, color: p.hairline),
+                                Expanded(
+                                  child: _CompactMetric(
+                                    label: 'Всего взято',
+                                    value: MoneyFmt.format(summary.totalDebt, currency),
+                                    color: p.ink,
+                                    alignCenter: true,
+                                  ),
+                                ),
+                                Container(width: 1, height: 32, color: p.hairline),
+                                Expanded(
+                                  child: _CompactMetric(
+                                    label: 'Погашено',
+                                    value: MoneyFmt.format(summary.totalPaid, currency),
+                                    color: p.paid,
+                                    alignEnd: true,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(99),
+                              child: LinearProgressIndicator(
+                                value: summary.repaidRatio,
+                                minHeight: 5,
+                                backgroundColor: p.surfaceMuted,
+                                valueColor: AlwaysStoppedAnimation(p.paid),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (!widget.embedded && (c.phone != null || c.address != null)) ...[
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 4,
+                          children: [
+                            if (c.phone != null)
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.phone_outlined, size: 13.5, color: p.inkSecondary),
+                                  const SizedBox(width: 4),
+                                  Text(c.phone!, style: TextStyle(color: p.inkSecondary, fontSize: 12, fontFeatures: HisoblyTheme.tabular)),
+                                ],
+                              ),
+                            if (c.address != null)
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.location_on_outlined, size: 13.5, color: p.inkSecondary),
+                                  const SizedBox(width: 4),
+                                  Text(c.address!, style: TextStyle(color: p.inkSecondary, fontSize: 12)),
+                                ],
+                              ),
+                          ],
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+
+                      // Strict rule: if debt is CLOSED (0 remaining), DO NOT show "Погасить"!
+                      if (summary.isActiveDebtor)
                         Row(
                           children: [
                             Expanded(
-                              child: _CompactMetric(
-                                label: summary.isClosed ? 'Статус' : 'Долг',
-                                value: summary.isClosed
-                                    ? 'Погашено'
-                                    : MoneyFmt.format(summary.balance.abs(), currency),
-                                color: summary.isClosed || summary.isAdvance ? p.paid : p.debt,
+                              child: SizedBox(
+                                height: 42,
+                                child: OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: p.debt,
+                                    side: BorderSide(color: p.debt.withValues(alpha: 0.45)),
+                                  ),
+                                  onPressed: () => showAddDebtSheet(
+                                    context,
+                                    widget.store,
+                                    preselectedCustomer: c,
+                                  ),
+                                  icon: const Icon(Icons.add_rounded, size: 18),
+                                  label: const Text('Новый долг'),
+                                ),
                               ),
                             ),
-                            Container(width: 1, height: 30, color: p.hairline),
+                            const SizedBox(width: 10),
                             Expanded(
-                              child: _CompactMetric(
-                                label: 'Взято',
-                                value: MoneyFmt.format(summary.totalDebt, currency),
-                                color: p.ink,
-                                alignCenter: true,
+                              child: SizedBox(
+                                height: 42,
+                                child: FilledButton.icon(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: p.paid,
+                                    foregroundColor: Colors.white,
+                                  ),
+                                  onPressed: () async {
+                                    final closed = await showAddPaymentSheet(
+                                      context,
+                                      widget.store,
+                                      summary,
+                                    );
+                                    if (closed == true && context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text('Долг «${c.name}» закрыт и перенесён в Архив'),
+                                        ),
+                                      );
+                                    }
+                                  },
+                                  icon: const Icon(Icons.check_rounded, size: 18),
+                                  label: const Text('Погасить'),
+                                ),
                               ),
                             ),
-                            Container(width: 1, height: 30, color: p.hairline),
+                          ],
+                        )
+                      else
+                        Row(
+                          children: [
                             Expanded(
-                              child: _CompactMetric(
-                                label: 'Погашено',
-                                value: MoneyFmt.format(summary.totalPaid, currency),
-                                color: p.paid,
-                                alignEnd: true,
+                              child: Container(
+                                height: 42,
+                                padding: const EdgeInsets.symmetric(horizontal: 12),
+                                decoration: BoxDecoration(
+                                  color: p.paidSoft,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: p.paid.withValues(alpha: 0.25)),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(Icons.check_circle_outline_rounded, size: 17, color: p.paid),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      'В архиве · долг закрыт',
+                                      style: TextStyle(color: p.paid, fontSize: 12.5, fontWeight: FontWeight.w700),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            SizedBox(
+                              height: 42,
+                              child: OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: p.debt,
+                                  side: BorderSide(color: p.debt.withValues(alpha: 0.45)),
+                                ),
+                                onPressed: () => showAddDebtSheet(
+                                  context,
+                                  widget.store,
+                                  preselectedCustomer: c,
+                                ),
+                                icon: const Icon(Icons.add_rounded, size: 18),
+                                label: const Text('Новый долг'),
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 9),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(99),
-                          child: LinearProgressIndicator(
-                            value: summary.repaidRatio,
-                            minHeight: 4,
-                            backgroundColor: p.surfaceMuted,
-                            valueColor: AlwaysStoppedAnimation(p.paid),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
 
-                  // Optional contacts on mobile (desktop shows in top bar)
-                  if (!widget.embedded && (c.phone != null || c.address != null)) ...[
-                    const SizedBox(height: 8),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
-                      child: Wrap(
-                        spacing: 12,
-                        runSpacing: 4,
+                      const SizedBox(height: 14),
+                      Row(
                         children: [
-                          if (c.phone != null)
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.phone_outlined, size: 13.5, color: p.inkSecondary),
-                                const SizedBox(width: 4),
-                                Text(c.phone!, style: TextStyle(color: p.inkSecondary, fontSize: 12, fontFeatures: HisoblyTheme.tabular)),
-                              ],
-                            ),
-                          if (c.address != null)
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.location_on_outlined, size: 13.5, color: p.inkSecondary),
-                                const SizedBox(width: 4),
-                                Text(c.address!, style: TextStyle(color: p.inkSecondary, fontSize: 12)),
-                              ],
-                            ),
+                          _MiniSeg(label: 'Все (${summary.totalOperations})', selected: _tab == 0, onTap: () => setState(() => _tab = 0)),
+                          const SizedBox(width: 6),
+                          _MiniSeg(label: 'Долги (${summary.debtCount})', selected: _tab == 1, onTap: () => setState(() => _tab = 1)),
+                          const SizedBox(width: 6),
+                          _MiniSeg(label: 'Оплаты (${summary.paymentCount})', selected: _tab == 2, onTap: () => setState(() => _tab = 2)),
                         ],
                       ),
-                    ),
-                  ],
-
-                  const SizedBox(height: 10),
-
-                  // Action buttons
-                  Row(
-                    children: [
-                      Expanded(
-                        child: SizedBox(
-                          height: 40,
-                          child: OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: p.debt,
-                              side: BorderSide(color: p.debt.withValues(alpha: 0.45)),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-                              textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-                            ),
-                            onPressed: () => showAddDebtSheet(
-                              context,
-                              widget.store,
-                              preselectedCustomer: c,
-                            ),
-                            icon: const Icon(Icons.add_rounded, size: 17),
-                            label: const Text('Долг'),
+                      const SizedBox(height: 8),
+                      if (entries.isEmpty)
+                        const LedgerCard(
+                          child: EmptyStateBlock(icon: Icons.receipt_long_outlined, title: 'Нет записей'),
+                        )
+                      else
+                        LedgerCard(
+                          padding: EdgeInsets.zero,
+                          child: Column(
+                            children: [
+                              for (var i = 0; i < entries.length; i++) ...[
+                                _buildEntryRow(context, entries[i], currency),
+                                if (i < entries.length - 1) Divider(color: p.hairline, indent: 48),
+                              ],
+                            ],
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: SizedBox(
-                          height: 40,
-                          child: FilledButton.icon(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: p.paid,
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-                              textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-                            ),
-                            onPressed: () => showAddPaymentSheet(context, widget.store, summary),
-                            icon: const Icon(Icons.check_rounded, size: 17),
-                            label: const Text('Погасить'),
-                          ),
-                        ),
-                      ),
                     ],
                   ),
-
-                  const SizedBox(height: 12),
-
-                  // History tabs
-                  Row(
-                    children: [
-                      _MiniSeg(label: 'Все (${summary.totalOperations})', selected: _tab == 0, onTap: () => setState(() => _tab = 0)),
-                      const SizedBox(width: 6),
-                      _MiniSeg(label: 'Долги (${summary.debtCount})', selected: _tab == 1, onTap: () => setState(() => _tab = 1)),
-                      const SizedBox(width: 6),
-                      _MiniSeg(label: 'Оплаты (${summary.paymentCount})', selected: _tab == 2, onTap: () => setState(() => _tab = 2)),
-                    ],
-                  ),
-
-                  const SizedBox(height: 8),
-
-                  // Classic single-container ledger history
-                  if (entries.isEmpty)
-                    const LedgerCard(
-                      child: EmptyStateBlock(icon: Icons.receipt_long_outlined, title: 'Нет записей'),
-                    )
-                  else
-                    LedgerCard(
-                      padding: EdgeInsets.zero,
-                      child: Column(
-                        children: [
-                          for (var i = 0; i < entries.length; i++) ...[
-                            _buildEntryRow(context, entries[i], currency),
-                            if (i < entries.length - 1) Divider(color: p.hairline, indent: 48),
-                          ],
-                        ],
-                      ),
-                    ),
-                ],
+                ),
               ),
             ),
           ],
@@ -270,7 +337,23 @@ class _CustomerArchiveScreenState extends State<CustomerArchiveScreen> {
         return Scaffold(
           appBar: AppBar(
             titleSpacing: 0,
-            title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            title: Row(
+              children: [
+                Flexible(
+                  child: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+                const SizedBox(width: 6),
+                const HelpHintButton(
+                  size: 19,
+                  title: 'История клиента',
+                  tips: [
+                    'Все долги и оплаты этого человека в одном архиве.',
+                    'Нажмите на запись, чтобы исправить сумму или удалить.',
+                    'Когда остаток равен 0, кнопка «Погасить» скрывается автоматически.',
+                  ],
+                ),
+              ],
+            ),
             actions: [
               IconButton(
                 tooltip: 'Изменить',
@@ -300,7 +383,7 @@ class _CustomerArchiveScreenState extends State<CustomerArchiveScreen> {
     return InkWell(
       onTap: () => showEditTransactionSheet(context, widget.store, tx),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(
           children: [
             Container(
@@ -330,7 +413,7 @@ class _CustomerArchiveScreenState extends State<CustomerArchiveScreen> {
                       ),
                       if (settled) ...[
                         const SizedBox(width: 6),
-                        StatusPill(label: 'Закрыт', color: p.paid, background: p.paidSoft),
+                        StatusPill(label: 'Закрыто', color: p.paid, background: p.paidSoft),
                       ],
                       if (tx.note != null) ...[
                         const SizedBox(width: 6),
@@ -428,12 +511,7 @@ class _CompactMetric extends StatelessWidget {
             fit: BoxFit.scaleDown,
             child: Text(
               value,
-              style: TextStyle(
-                color: color,
-                fontSize: 14.5,
-                fontWeight: FontWeight.w800,
-                fontFeatures: HisoblyTheme.tabular,
-              ),
+              style: TextStyle(color: color, fontSize: 15, fontWeight: FontWeight.w800, fontFeatures: HisoblyTheme.tabular),
             ),
           ),
         ],

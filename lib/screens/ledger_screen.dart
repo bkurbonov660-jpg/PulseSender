@@ -120,7 +120,6 @@ class _LedgerScreenState extends State<LedgerScreen> {
     final store = widget.store;
     final items = store.filteredSummaries;
 
-    // Auto-select first client on desktop if selection is empty/deleted
     String? effectiveSelectedId = _selectedCustomerId;
     if (widget.isDesktop) {
       final exists = effectiveSelectedId != null && store.findCustomerById(effectiveSelectedId) != null;
@@ -137,7 +136,7 @@ class _LedgerScreenState extends State<LedgerScreen> {
       return Scaffold(
         body: Row(
           children: [
-            SizedBox(width: 400, child: listPane),
+            SizedBox(width: 372, child: listPane),
             VerticalDivider(width: 1, thickness: 1, color: p.hairline),
             Expanded(
               child: effectiveSelectedId != null
@@ -147,10 +146,21 @@ class _LedgerScreenState extends State<LedgerScreen> {
                       customerId: effectiveSelectedId,
                       embedded: true,
                     )
-                  : const EmptyStateBlock(
+                  : EmptyStateBlock(
                       icon: Icons.menu_book_outlined,
-                      title: 'Выберите клиента',
-                      subtitle: 'Или нажмите «+ Долг»',
+                      title: store.customers.isEmpty
+                          ? 'Книга долгов пуста'
+                          : 'Выберите клиента слева',
+                      subtitle: store.customers.isEmpty
+                          ? 'Нажмите «Новый долг» в меню слева, чтобы записать первого клиента.'
+                          : 'Здесь откроется полная история его долгов и погашений.',
+                      action: store.customers.isEmpty
+                          ? FilledButton.icon(
+                              onPressed: () => _onAddDebt(context),
+                              icon: const Icon(Icons.add_rounded, size: 18),
+                              label: const Text('Добавить долг'),
+                            )
+                          : null,
                     ),
             ),
           ],
@@ -205,7 +215,7 @@ class _LedgerScreenState extends State<LedgerScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Compact classic header
+        // Classic compact header
         Container(
           padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
           decoration: BoxDecoration(
@@ -222,15 +232,29 @@ class _LedgerScreenState extends State<LedgerScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      widget.isDesktop ? 'Книга долгов' : 'Hisobly',
-                      style: TextStyle(
-                        color: p.ink,
-                        fontSize: 16.5,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.3,
-                        height: 1.05,
-                      ),
+                    Row(
+                      children: [
+                        Text(
+                          widget.isDesktop ? 'Книга долгов' : 'Hisobly',
+                          style: TextStyle(
+                            color: p.ink,
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.3,
+                            height: 1.05,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        const HelpHintButton(
+                          size: 18,
+                          title: 'Книга долгов',
+                          tips: [
+                            'Здесь отображаются клиенты с открытым долгом (фильтр «Должны»).',
+                            'Когда клиент полностью погашает долг, он автоматически переходит в «Архив → Закрытые».',
+                            'Если он снова возьмёт в долг позже — вернётся сюда со всей прошлой историей.',
+                          ],
+                        ),
+                      ],
                     ),
                     Text(
                       store.shopName,
@@ -241,16 +265,6 @@ class _LedgerScreenState extends State<LedgerScreen> {
                   ],
                 ),
               ),
-              if (store.isDemoData)
-                TextButton(
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    foregroundColor: p.brass,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                  ),
-                  onPressed: () => store.clearAllData(),
-                  child: const Text('Очистить демо', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
-                ),
               IconButton(
                 visualDensity: VisualDensity.compact,
                 tooltip: 'Сортировка',
@@ -261,12 +275,11 @@ class _LedgerScreenState extends State<LedgerScreen> {
           ),
         ),
 
-        // Scrollable compact body
         Expanded(
           child: ListView(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 88),
             children: [
-              // Compact classic 3-column summary strip
+              // Compact 3-column summary
               LedgerCard(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                 child: Row(
@@ -300,7 +313,6 @@ class _LedgerScreenState extends State<LedgerScreen> {
                 ),
               ),
 
-              // Slim 1-line top debtor strip
               if (top != null) ...[
                 const SizedBox(height: 8),
                 LedgerCard(
@@ -313,10 +325,7 @@ class _LedgerScreenState extends State<LedgerScreen> {
                     children: [
                       Icon(Icons.star_rounded, size: 15, color: p.brass),
                       const SizedBox(width: 6),
-                      Text(
-                        'Топ:',
-                        style: TextStyle(color: p.brass, fontSize: 12, fontWeight: FontWeight.w700),
-                      ),
+                      Text('Топ:', style: TextStyle(color: p.brass, fontSize: 12, fontWeight: FontWeight.w700)),
                       const SizedBox(width: 5),
                       Expanded(
                         child: Text(
@@ -343,7 +352,6 @@ class _LedgerScreenState extends State<LedgerScreen> {
 
               const SizedBox(height: 9),
 
-              // Search input
               TextField(
                 controller: _searchCtrl,
                 onChanged: store.setSearchQuery,
@@ -367,80 +375,98 @@ class _LedgerScreenState extends State<LedgerScreen> {
 
               const SizedBox(height: 8),
 
-              // Single compact chip strip (sort + filters)
-              SizedBox(
-                height: 30,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  children: [
-                    GestureDetector(
-                      onTap: () => _openSortSheet(context),
-                      child: Container(
-                        margin: const EdgeInsets.only(right: 6),
-                        padding: const EdgeInsets.symmetric(horizontal: 9),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: p.brandSoft,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(_sortIcon(store.customerSort), size: 13, color: p.brand),
-                            const SizedBox(width: 4),
-                            Text(
-                              _shortSortLabel(store.customerSort),
-                              style: TextStyle(color: p.brand, fontSize: 11.5, fontWeight: FontWeight.w700),
+              // Compact filter strip + help icon
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 30,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        children: [
+                          GestureDetector(
+                            onTap: () => _openSortSheet(context),
+                            child: Container(
+                              margin: const EdgeInsets.only(right: 6),
+                              padding: const EdgeInsets.symmetric(horizontal: 9),
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: p.brandSoft,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(_sortIcon(store.customerSort), size: 13, color: p.brand),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    _shortSortLabel(store.customerSort),
+                                    style: TextStyle(color: p.brand, fontSize: 11.5, fontWeight: FontWeight.w700),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ],
-                        ),
+                          ),
+                          ...CustomerFilter.values.map((f) {
+                            final selected = store.customerFilter == f;
+                            final count = _filterCount(store, f);
+                            return GestureDetector(
+                              onTap: () => store.setCustomerFilter(f),
+                              child: Container(
+                                margin: const EdgeInsets.only(right: 6),
+                                padding: const EdgeInsets.symmetric(horizontal: 9),
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: selected ? p.brand : p.surface,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: selected ? p.brand : p.hairline),
+                                ),
+                                child: Text(
+                                  count != null ? '${_shortFilterLabel(f)} $count' : _shortFilterLabel(f),
+                                  style: TextStyle(
+                                    color: selected ? p.brandOn : p.inkSecondary,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    fontFeatures: HisoblyTheme.tabular,
+                                  ),
+                                ),
+                              ),
+                            );
+                          }),
+                        ],
                       ),
                     ),
-                    ...CustomerFilter.values.map((f) {
-                      final selected = store.customerFilter == f;
-                      final count = _filterCount(store, f);
-                      return GestureDetector(
-                        onTap: () => store.setCustomerFilter(f),
-                        child: Container(
-                          margin: const EdgeInsets.only(right: 6),
-                          padding: const EdgeInsets.symmetric(horizontal: 9),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: selected ? p.brand : p.surface,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: selected ? p.brand : p.hairline),
-                          ),
-                          child: Text(
-                            count != null ? '${_shortFilterLabel(f)} $count' : _shortFilterLabel(f),
-                            style: TextStyle(
-                              color: selected ? p.brandOn : p.inkSecondary,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              fontFeatures: HisoblyTheme.tabular,
-                            ),
-                          ),
-                        ),
-                      );
-                    }),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 6),
+                  const HelpHintButton(
+                    size: 19,
+                    title: 'Фильтры и сортировка',
+                    tips: [
+                      '«Должны» — активные должники (по умолчанию).',
+                      '«Крупные» — долг выше порога из Настроек.',
+                      '«Архив» — полностью погашенные клиенты.',
+                      'Кнопка сортировки слева позволяет сразу увидеть у кого самый большой долг.',
+                    ],
+                  ),
+                ],
               ),
 
               const SizedBox(height: 10),
 
-              // Classic single-container dense client list
               if (items.isEmpty)
                 LedgerCard(
                   child: EmptyStateBlock(
-                    icon: Icons.menu_book_outlined,
-                    title: store.customers.isEmpty ? 'Список пуст' : 'Не найдено',
+                    icon: store.customers.isEmpty
+                        ? Icons.menu_book_outlined
+                        : Icons.filter_list_off_rounded,
+                    title: store.customers.isEmpty
+                        ? 'Пока нет записей'
+                        : 'По фильтру пусто',
+                    subtitle: store.customers.isEmpty
+                        ? 'Добавьте первый долг — он появится здесь.'
+                        : 'Переключите фильтр или измените поиск.',
                     action: store.customers.isEmpty
                         ? FilledButton.icon(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: p.brand,
-                              foregroundColor: p.brandOn,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-                            ),
                             onPressed: () => _onAddDebt(context),
                             icon: const Icon(Icons.add_rounded, size: 18),
                             label: const Text('Добавить долг'),
@@ -449,9 +475,9 @@ class _LedgerScreenState extends State<LedgerScreen> {
                             onPressed: () {
                               _searchCtrl.clear();
                               store.setSearchQuery('');
-                              store.setCustomerFilter(CustomerFilter.all);
+                              store.setCustomerFilter(CustomerFilter.active);
                             },
-                            child: const Text('Сбросить'),
+                            child: const Text('Показать активных'),
                           ),
                   ),
                 )
@@ -482,14 +508,14 @@ class _LedgerScreenState extends State<LedgerScreen> {
 
   String _shortFilterLabel(CustomerFilter f) {
     switch (f) {
-      case CustomerFilter.all:
-        return 'Все';
       case CustomerFilter.active:
         return 'Должны';
+      case CustomerFilter.all:
+        return 'Все';
       case CustomerFilter.large:
         return 'Крупные';
       case CustomerFilter.closed:
-        return 'Погашено';
+        return 'Архив';
       case CustomerFilter.recent7d:
         return '7 дн.';
     }
@@ -514,10 +540,10 @@ class _LedgerScreenState extends State<LedgerScreen> {
 
   int? _filterCount(LedgerStore store, CustomerFilter f) {
     switch (f) {
-      case CustomerFilter.all:
-        return store.customers.length;
       case CustomerFilter.active:
         return store.activeDebtorsCount;
+      case CustomerFilter.all:
+        return store.customers.length;
       case CustomerFilter.large:
         return store.largeDebtorsCount;
       case CustomerFilter.closed:
@@ -605,7 +631,7 @@ class _CompactClientRow extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: Row(
             children: [
               CustomerMonogram(name: c.name, size: 36, isClosed: summary.isClosed),
@@ -621,11 +647,7 @@ class _CompactClientRow extends StatelessWidget {
                             c.name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: p.ink,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                            ),
+                            style: TextStyle(color: p.ink, fontSize: 14, fontWeight: FontWeight.w700),
                           ),
                         ),
                         if (isTop) ...[
@@ -649,12 +671,12 @@ class _CompactClientRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   if (summary.isClosed)
-                    StatusPill(label: 'Погашено', color: p.paid, background: p.paidSoft)
+                    StatusPill(label: 'Закрыт', color: p.paid, background: p.paidSoft)
                   else
                     Text(
-                      MoneyFmt.format(summary.balance.abs(), currency),
+                      MoneyFmt.format(summary.balance, currency),
                       style: TextStyle(
-                        color: summary.isAdvance ? p.paid : p.debt,
+                        color: p.debt,
                         fontSize: 14.5,
                         fontWeight: FontWeight.w800,
                         fontFeatures: HisoblyTheme.tabular,

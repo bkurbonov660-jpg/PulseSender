@@ -5,14 +5,14 @@ import 'package:uuid/uuid.dart';
 import '../models/ledger_models.dart';
 
 class LedgerStore extends ChangeNotifier {
-  static const String _customersKey = 'hisobly_customers_v1';
-  static const String _transactionsKey = 'hisobly_transactions_v1';
-  static const String _shopNameKey = 'hisobly_shop_name_v1';
-  static const String _currencyKey = 'hisobly_currency_v1';
-  static const String _largeThresholdKey = 'hisobly_large_threshold_v1';
-  static const String _darkModeKey = 'hisobly_dark_mode_v1';
-  static const String _initializedKey = 'hisobly_initialized_v1';
-  static const String _isDemoKey = 'hisobly_is_demo_v1';
+  static const String _customersKey = 'hisobly_customers_v2';
+  static const String _transactionsKey = 'hisobly_transactions_v2';
+  static const String _shopNameKey = 'hisobly_shop_name_v2';
+  static const String _currencyKey = 'hisobly_currency_v2';
+  static const String _largeThresholdKey = 'hisobly_large_threshold_v2';
+  static const String _darkModeKey = 'hisobly_dark_mode_v2';
+
+  static const double _eps = 0.009;
 
   final Uuid _uuid = const Uuid();
   SharedPreferences? _prefs;
@@ -24,54 +24,41 @@ class LedgerStore extends ChangeNotifier {
   CurrencyOption _currency = CurrencyOption.tjs;
   double _largeDebtThreshold = 1000;
   bool _darkMode = false;
-  bool _isDemoData = false;
   bool _loaded = false;
 
   // View filters / search state
   String _searchQuery = '';
-  CustomerFilter _customerFilter = CustomerFilter.all;
+  CustomerFilter _customerFilter = CustomerFilter.active;
   CustomerSort _customerSort = CustomerSort.highestDebt;
-  ArchiveFilter _archiveFilter = ArchiveFilter.all;
+  ArchiveFilter _archiveFilter = ArchiveFilter.closedClients;
   String _archiveSearch = '';
+  ReportPeriod _reportPeriod = ReportPeriod.month;
 
   bool get loaded => _loaded;
   String get shopName => _shopName;
   CurrencyOption get currency => _currency;
   double get largeDebtThreshold => _largeDebtThreshold;
   bool get darkMode => _darkMode;
-  bool get isDemoData => _isDemoData;
 
   String get searchQuery => _searchQuery;
   CustomerFilter get customerFilter => _customerFilter;
   CustomerSort get customerSort => _customerSort;
   ArchiveFilter get archiveFilter => _archiveFilter;
   String get archiveSearch => _archiveSearch;
+  ReportPeriod get reportPeriod => _reportPeriod;
 
   List<Customer> get customers => List.unmodifiable(_customers);
   List<LedgerTransaction> get transactions => List.unmodifiable(_transactions);
 
-  Future<void> init({bool seedDemoOnFirstLaunch = true}) async {
+  Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
-    final initialized = _prefs!.getBool(_initializedKey) ?? false;
 
     _shopName = _prefs!.getString(_shopNameKey) ?? 'Мой магазин';
     _currency = CurrencyOption.fromCode(_prefs!.getString(_currencyKey));
     _largeDebtThreshold = _prefs!.getDouble(_largeThresholdKey) ?? 1000;
     _darkMode = _prefs!.getBool(_darkModeKey) ?? false;
-    _isDemoData = _prefs!.getBool(_isDemoKey) ?? false;
 
-    if (!initialized && seedDemoOnFirstLaunch) {
-      _seedDemoData();
-      _isDemoData = true;
-      await _persistAll();
-      await _prefs!.setBool(_initializedKey, true);
-    } else {
-      _loadFromPrefs();
-      if (!initialized) {
-        await _prefs!.setBool(_initializedKey, true);
-      }
-    }
-
+    _loadFromPrefs();
     _loaded = true;
     notifyListeners();
   }
@@ -95,9 +82,7 @@ class LedgerStore extends ChangeNotifier {
     final rawCustomers = _prefs!.getString(_customersKey);
     if (rawCustomers != null && rawCustomers.isNotEmpty) {
       final list = jsonDecode(rawCustomers) as List<dynamic>;
-      _customers = list
-          .map((e) => Customer.fromJson(e as Map<String, dynamic>))
-          .toList();
+      _customers = list.map((e) => Customer.fromJson(e as Map<String, dynamic>)).toList();
     } else {
       _customers = [];
     }
@@ -122,7 +107,6 @@ class LedgerStore extends ChangeNotifier {
     await p.setString(_currencyKey, _currency.code);
     await p.setDouble(_largeThresholdKey, _largeDebtThreshold);
     await p.setBool(_darkModeKey, _darkMode);
-    await p.setBool(_isDemoKey, _isDemoData);
   }
 
   // ---- Computed Summaries ----
@@ -131,7 +115,10 @@ class LedgerStore extends ChangeNotifier {
     final idx = _customers.indexWhere((c) => c.id == customerId);
     if (idx == -1) return null;
     final customer = _customers[idx];
-    return _buildSummary(customer, _transactions.where((t) => t.customerId == customerId).toList());
+    return _buildSummary(
+      customer,
+      _transactions.where((t) => t.customerId == customerId).toList(),
+    );
   }
 
   List<CustomerSummary> get allSummaries {
@@ -168,6 +155,7 @@ class LedgerStore extends ChangeNotifier {
         lastDebtAt = tx.createdAt;
       } else {
         running -= tx.amount;
+        if (running.abs() <= _eps) running = 0;
         totalPaid += tx.amount;
         paymentCount++;
         lastPaymentAt = tx.createdAt;
@@ -175,19 +163,20 @@ class LedgerStore extends ChangeNotifier {
       snapshots.add(
         LedgerEntrySnapshot(
           transaction: tx,
-          balanceBefore: before,
-          balanceAfter: running,
+          balanceBefore: before < 0 ? 0 : before,
+          balanceAfter: running < 0 ? 0 : running,
         ),
       );
     }
 
+    final safeBalance = running <= _eps ? 0.0 : running;
     final lastActivity = sortedAsc.isNotEmpty ? sortedAsc.last.createdAt : customer.createdAt;
 
     return CustomerSummary(
       customer: customer,
       totalDebt: totalDebt,
       totalPaid: totalPaid,
-      balance: running,
+      balance: safeBalance,
       debtCount: debtCount,
       paymentCount: paymentCount,
       lastActivityAt: lastActivity,
@@ -200,7 +189,7 @@ class LedgerStore extends ChangeNotifier {
   double get totalOutstandingDebt {
     double sum = 0;
     for (final s in allSummaries) {
-      if (s.balance > 0.009) sum += s.balance;
+      if (s.balance > _eps) sum += s.balance;
     }
     return sum;
   }
@@ -232,8 +221,7 @@ class LedgerStore extends ChangeNotifier {
   double get averageActiveDebt {
     final active = allSummaries.where((s) => s.isActiveDebtor).toList();
     if (active.isEmpty) return 0;
-    final sum = active.fold<double>(0, (a, b) => a + b.balance);
-    return sum / active.length;
+    return active.fold<double>(0, (a, b) => a + b.balance) / active.length;
   }
 
   CustomerSummary? get topDebtor {
@@ -246,14 +234,14 @@ class LedgerStore extends ChangeNotifier {
   List<CustomerSummary> get topDebtorsList {
     final active = allSummaries.where((s) => s.isActiveDebtor).toList();
     active.sort((a, b) => b.balance.compareTo(a.balance));
-    return active.take(6).toList();
+    return active.take(8).toList();
   }
 
   List<CustomerSummary> get filteredSummaries {
     final now = DateTime.now();
     final q = _searchQuery.trim().toLowerCase();
 
-    var list = allSummaries.where((s) {
+    final list = allSummaries.where((s) {
       if (q.isNotEmpty) {
         final nameMatch = s.customer.name.toLowerCase().contains(q);
         final phoneMatch = (s.customer.phone ?? '').toLowerCase().contains(q);
@@ -262,10 +250,10 @@ class LedgerStore extends ChangeNotifier {
       }
 
       switch (_customerFilter) {
-        case CustomerFilter.all:
-          return true;
         case CustomerFilter.active:
           return s.isActiveDebtor;
+        case CustomerFilter.all:
+          return true;
         case CustomerFilter.large:
           return s.balance >= _largeDebtThreshold;
         case CustomerFilter.closed:
@@ -282,7 +270,6 @@ class LedgerStore extends ChangeNotifier {
           if (cmp != 0) return cmp;
           return b.lastActivityAt.compareTo(a.lastActivityAt);
         case CustomerSort.lowestDebt:
-          // Keep active debtors first when sorting smallest->largest, then closed
           if (a.isActiveDebtor != b.isActiveDebtor) {
             return a.isActiveDebtor ? -1 : 1;
           }
@@ -343,34 +330,207 @@ class LedgerStore extends ChangeNotifier {
       }
       return true;
     }).toList();
-    list.sort((a, b) => b.lastActivityAt.compareTo(a.lastActivityAt));
+    list.sort((a, b) => (b.lastPaymentAt ?? b.lastActivityAt)
+        .compareTo(a.lastPaymentAt ?? a.lastActivityAt));
     return list;
   }
 
-  /// Last 7 days daily totals (oldest -> newest) for analytics chart.
-  List<({DateTime day, double issued, double repaid})> get last7DaysActivity {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final result = <({DateTime day, double issued, double repaid})>[];
+  // ---- Period Reports (Week / Month / Year) ----
 
-    for (var i = 6; i >= 0; i--) {
-      final day = today.subtract(Duration(days: i));
-      final nextDay = day.add(const Duration(days: 1));
-      double issued = 0;
-      double repaid = 0;
-      for (final tx in _transactions) {
-        if (!tx.createdAt.isBefore(day) && tx.createdAt.isBefore(nextDay)) {
-          if (tx.type == TransactionType.debt) {
-            issued += tx.amount;
-          } else {
-            repaid += tx.amount;
-          }
+  PeriodReport buildPeriodReport(ReportPeriod period, {DateTime? reference}) {
+    final now = reference ?? DateTime.now();
+    final buckets = <PeriodBucket>[];
+    double totalIssued = 0;
+    double totalRepaid = 0;
+    int totalDebtCount = 0;
+    int totalPaymentCount = 0;
+
+    if (period == ReportPeriod.week) {
+      const weekdaysShort = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+      const weekdaysFull = [
+        'Понедельник',
+        'Вторник',
+        'Среда',
+        'Четверг',
+        'Пятница',
+        'Суббота',
+        'Воскресенье',
+      ];
+      final today = DateTime(now.year, now.month, now.day);
+      final monday = today.subtract(Duration(days: today.weekday - 1));
+      final sunday = monday.add(const Duration(days: 6));
+
+      for (var i = 0; i < 7; i++) {
+        final start = monday.add(Duration(days: i));
+        final end = start.add(const Duration(days: 1));
+        final stats = _sumRange(start, end);
+        totalIssued += stats.issued;
+        totalRepaid += stats.repaid;
+        totalDebtCount += stats.debtCount;
+        totalPaymentCount += stats.paymentCount;
+        buckets.add(
+          PeriodBucket(
+            shortLabel: weekdaysShort[i],
+            fullLabel: '${weekdaysFull[i]}, ${start.day}.${start.month.toString().padLeft(2, '0')}',
+            issued: stats.issued,
+            repaid: stats.repaid,
+            debtCount: stats.debtCount,
+            paymentCount: stats.paymentCount,
+          ),
+        );
+      }
+
+      return PeriodReport(
+        period: period,
+        title:
+            '${monday.day}.${monday.month.toString().padLeft(2, '0')} — ${sunday.day}.${sunday.month.toString().padLeft(2, '0')}.${sunday.year}',
+        totalIssued: totalIssued,
+        totalRepaid: totalRepaid,
+        debtCount: totalDebtCount,
+        paymentCount: totalPaymentCount,
+        buckets: buckets,
+      );
+    }
+
+    if (period == ReportPeriod.month) {
+      const monthsNom = [
+        'Январь',
+        'Февраль',
+        'Март',
+        'Апрель',
+        'Май',
+        'Июнь',
+        'Июль',
+        'Август',
+        'Сентябрь',
+        'Октябрь',
+        'Ноябрь',
+        'Декабрь',
+      ];
+      final daysInMonth = DateTime(now.year, now.month + 1, 0).day;
+      final ranges = <(int, int, String)>[
+        (1, 7, '1–7'),
+        (8, 14, '8–14'),
+        (15, 21, '15–21'),
+        (22, 28, '22–28'),
+        if (daysInMonth > 28) (29, daysInMonth, '29–$daysInMonth'),
+      ];
+
+      for (final (d1, d2, label) in ranges) {
+        final start = DateTime(now.year, now.month, d1);
+        final end = DateTime(now.year, now.month, d2 + 1);
+        final stats = _sumRange(start, end);
+        totalIssued += stats.issued;
+        totalRepaid += stats.repaid;
+        totalDebtCount += stats.debtCount;
+        totalPaymentCount += stats.paymentCount;
+        buckets.add(
+          PeriodBucket(
+            shortLabel: label,
+            fullLabel: '$label ${monthsNom[now.month - 1].toLowerCase()}',
+            issued: stats.issued,
+            repaid: stats.repaid,
+            debtCount: stats.debtCount,
+            paymentCount: stats.paymentCount,
+          ),
+        );
+      }
+
+      return PeriodReport(
+        period: period,
+        title: '${monthsNom[now.month - 1]} ${now.year}',
+        totalIssued: totalIssued,
+        totalRepaid: totalRepaid,
+        debtCount: totalDebtCount,
+        paymentCount: totalPaymentCount,
+        buckets: buckets,
+      );
+    }
+
+    // ReportPeriod.year
+    const monthsShort = [
+      'Янв',
+      'Фев',
+      'Мар',
+      'Апр',
+      'Май',
+      'Июн',
+      'Июл',
+      'Авг',
+      'Сен',
+      'Окт',
+      'Ноя',
+      'Дек',
+    ];
+    const monthsFull = [
+      'Январь',
+      'Февраль',
+      'Март',
+      'Апрель',
+      'Май',
+      'Июнь',
+      'Июль',
+      'Август',
+      'Сентябрь',
+      'Октябрь',
+      'Ноябрь',
+      'Декабрь',
+    ];
+
+    for (var m = 1; m <= 12; m++) {
+      final start = DateTime(now.year, m, 1);
+      final end = DateTime(now.year, m + 1, 1);
+      final stats = _sumRange(start, end);
+      totalIssued += stats.issued;
+      totalRepaid += stats.repaid;
+      totalDebtCount += stats.debtCount;
+      totalPaymentCount += stats.paymentCount;
+      buckets.add(
+        PeriodBucket(
+          shortLabel: monthsShort[m - 1],
+          fullLabel: '${monthsFull[m - 1]} ${now.year}',
+          issued: stats.issued,
+          repaid: stats.repaid,
+          debtCount: stats.debtCount,
+          paymentCount: stats.paymentCount,
+        ),
+      );
+    }
+
+    return PeriodReport(
+      period: period,
+      title: '${now.year} год',
+      totalIssued: totalIssued,
+      totalRepaid: totalRepaid,
+      debtCount: totalDebtCount,
+      paymentCount: totalPaymentCount,
+      buckets: buckets,
+    );
+  }
+
+  ({double issued, double repaid, int debtCount, int paymentCount}) _sumRange(
+    DateTime start,
+    DateTime end,
+  ) {
+    double issued = 0;
+    double repaid = 0;
+    int debtCount = 0;
+    int paymentCount = 0;
+    for (final tx in _transactions) {
+      if (!tx.createdAt.isBefore(start) && tx.createdAt.isBefore(end)) {
+        if (tx.type == TransactionType.debt) {
+          issued += tx.amount;
+          debtCount++;
+        } else {
+          repaid += tx.amount;
+          paymentCount++;
         }
       }
-      result.add((day: day, issued: issued, repaid: repaid));
     }
-    return result;
+    return (issued: issued, repaid: repaid, debtCount: debtCount, paymentCount: paymentCount);
   }
+
+  // ---- Customer Lookup ----
 
   Customer? findCustomerById(String id) {
     for (final c in _customers) {
@@ -430,11 +590,13 @@ class LedgerStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setReportPeriod(ReportPeriod period) {
+    _reportPeriod = period;
+    notifyListeners();
+  }
+
   // ---- Mutations ----
 
-  /// Adds a debt entry. If [existingCustomerId] is provided OR a customer with
-  /// the exact same normalized name already exists, attaches the debt to that
-  /// customer's unified archive (and enriches missing phone/address if provided).
   Future<Customer> addDebt({
     String? existingCustomerId,
     required String name,
@@ -446,9 +608,9 @@ class LedgerStore extends ChangeNotifier {
   }) async {
     final trimmedName = name.trim();
     if (trimmedName.isEmpty) {
-      throw ArgumentError('Имя обязательно для заполнения');
+      throw ArgumentError('Введите имя клиента');
     }
-    if (amount <= 0) {
+    if (!amount.isFinite || amount <= 0) {
       throw ArgumentError('Сумма должна быть больше нуля');
     }
 
@@ -500,24 +662,39 @@ class LedgerStore extends ChangeNotifier {
     return target;
   }
 
-  Future<void> addPayment({
+  /// Adds a repayment strictly bounded by the customer's remaining debt balance.
+  /// Returns `true` if this payment fully closed the debt (moved client to archive).
+  Future<bool> addPayment({
     required String customerId,
     required double amount,
     String? note,
     DateTime? date,
   }) async {
-    if (amount <= 0) {
-      throw ArgumentError('Сумма погашения должна быть больше нуля');
+    if (!amount.isFinite || amount <= 0) {
+      throw ArgumentError('Сумма должна быть больше нуля');
     }
-    final customer = findCustomerById(customerId);
-    if (customer == null) return;
+    final summary = summaryForCustomer(customerId);
+    if (summary == null) {
+      throw StateError('Клиент не найден');
+    }
+    if (summary.balance <= _eps) {
+      throw StateError('Долг уже полностью погашен и находится в архиве');
+    }
+    if (amount > summary.balance + _eps) {
+      throw ArgumentError(
+        'Нельзя погасить больше остатка долга (${MoneyFmt.format(summary.balance, _currency)})',
+      );
+    }
+
+    // Snap tiny rounding differences cleanly to the exact remaining balance
+    final appliedAmount = (summary.balance - amount).abs() <= _eps ? summary.balance : amount;
 
     _transactions.add(
       LedgerTransaction(
         id: _uuid.v4(),
         customerId: customerId,
         type: TransactionType.payment,
-        amount: amount,
+        amount: appliedAmount,
         createdAt: date ?? DateTime.now(),
         note: _cleanOptional(note),
       ),
@@ -525,6 +702,9 @@ class LedgerStore extends ChangeNotifier {
 
     await _persistAll();
     notifyListeners();
+
+    final after = summaryForCustomer(customerId);
+    return after != null && after.isClosed;
   }
 
   Future<void> updateCustomer({
@@ -550,28 +730,77 @@ class LedgerStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Updates a transaction while preserving the invariant: totalPaid <= totalDebt.
   Future<void> updateTransaction({
     required String txId,
     required double amount,
     String? note,
     DateTime? createdAt,
   }) async {
-    if (amount <= 0) return;
+    if (!amount.isFinite || amount <= 0) {
+      throw ArgumentError('Сумма должна быть больше нуля');
+    }
     final idx = _transactions.indexWhere((t) => t.id == txId);
     if (idx == -1) return;
-    final cleanNote = _cleanOptional(note);
-    _transactions[idx] = _transactions[idx].copyWith(
+
+    final existing = _transactions[idx];
+    final candidate = existing.copyWith(
       amount: amount,
-      note: cleanNote,
-      clearNote: cleanNote == null,
+      note: _cleanOptional(note),
+      clearNote: _cleanOptional(note) == null,
       createdAt: createdAt,
     );
+
+    final simulated = List<LedgerTransaction>.from(_transactions)..[idx] = candidate;
+    final clientTxs = simulated.where((t) => t.customerId == existing.customerId).toList();
+    double debtSum = 0;
+    double paidSum = 0;
+    for (final t in clientTxs) {
+      if (t.type == TransactionType.debt) {
+        debtSum += t.amount;
+      } else {
+        paidSum += t.amount;
+      }
+    }
+
+    if (paidSum > debtSum + _eps) {
+      throw ArgumentError(
+        existing.type == TransactionType.payment
+            ? 'Погашено не может превышать сумму долга (${MoneyFmt.format(debtSum, _currency)})'
+            : 'Сумма долга не может быть меньше уже погашенного (${MoneyFmt.format(paidSum, _currency)})',
+      );
+    }
+
+    _transactions[idx] = candidate;
     await _persistAll();
     notifyListeners();
   }
 
+  /// Deletes a transaction while ensuring already-recorded repayments never exceed debt.
   Future<void> deleteTransaction(String txId) async {
-    _transactions.removeWhere((t) => t.id == txId);
+    final idx = _transactions.indexWhere((t) => t.id == txId);
+    if (idx == -1) return;
+
+    final target = _transactions[idx];
+    if (target.type == TransactionType.debt) {
+      double debtSum = 0;
+      double paidSum = 0;
+      for (final t in _transactions) {
+        if (t.customerId != target.customerId || t.id == txId) continue;
+        if (t.type == TransactionType.debt) {
+          debtSum += t.amount;
+        } else {
+          paidSum += t.amount;
+        }
+      }
+      if (paidSum > debtSum + _eps) {
+        throw StateError(
+          'Сначала удалите или уменьшите погашения — иначе оплата превысит долг',
+        );
+      }
+    }
+
+    _transactions.removeAt(idx);
     await _persistAll();
     notifyListeners();
   }
@@ -614,14 +843,6 @@ class LedgerStore extends ChangeNotifier {
   Future<void> clearAllData() async {
     _customers = [];
     _transactions = [];
-    _isDemoData = false;
-    await _persistAll();
-    notifyListeners();
-  }
-
-  Future<void> restoreDemoData() async {
-    _seedDemoData();
-    _isDemoData = true;
     await _persistAll();
     notifyListeners();
   }
@@ -629,183 +850,5 @@ class LedgerStore extends ChangeNotifier {
   String? _cleanOptional(String? v) {
     final t = v?.trim();
     return (t == null || t.isEmpty) ? null : t;
-  }
-
-  void _seedDemoData() {
-    final now = DateTime.now();
-    DateTime ago({int days = 0, int hours = 0, int minutes = 0}) =>
-        now.subtract(Duration(days: days, hours: hours, minutes: minutes));
-
-    final c1 = Customer(
-      id: 'demo-c1',
-      name: 'Фаррух Каримов',
-      phone: '+992 90 124 88 10',
-      address: 'ул. Рудаки, 42',
-      createdAt: ago(days: 22),
-    );
-    final c2 = Customer(
-      id: 'demo-c2',
-      name: 'Дилором Сафарова',
-      phone: '+992 93 512 30 44',
-      address: 'мкр. 63, дом 14',
-      createdAt: ago(days: 18),
-    );
-    final c3 = Customer(
-      id: 'demo-c3',
-      name: 'Рустам Назаров',
-      phone: '+992 91 800 45 12',
-      address: null,
-      createdAt: ago(days: 15),
-    );
-    final c4 = Customer(
-      id: 'demo-c4',
-      name: 'Замира Холикова',
-      phone: null,
-      address: 'пр. Сомони, 8',
-      createdAt: ago(days: 12),
-    );
-    final c5 = Customer(
-      id: 'demo-c5',
-      name: 'Бахтиёр Юсупов',
-      phone: '+992 98 711 22 09',
-      address: 'ул. Айни, 19',
-      createdAt: ago(days: 28),
-    );
-    final c6 = Customer(
-      id: 'demo-c6',
-      name: 'Собир Ахмедов',
-      phone: '+992 92 405 17 61',
-      address: null,
-      createdAt: ago(days: 5),
-    );
-
-    _customers = [c1, c2, c3, c4, c5, c6];
-    _transactions = [
-      // Фаррух — самый крупный должник, несколько записей и частичное погашение в одном архиве
-      LedgerTransaction(
-        id: 'demo-t1',
-        customerId: c1.id,
-        type: TransactionType.debt,
-        amount: 1450,
-        createdAt: ago(days: 22, hours: 3),
-        note: 'Первый долг',
-      ),
-      LedgerTransaction(
-        id: 'demo-t2',
-        customerId: c1.id,
-        type: TransactionType.payment,
-        amount: 600,
-        createdAt: ago(days: 14, hours: 1),
-        note: 'Частичное погашение',
-      ),
-      LedgerTransaction(
-        id: 'demo-t3',
-        customerId: c1.id,
-        type: TransactionType.debt,
-        amount: 980,
-        createdAt: ago(days: 6, hours: 2),
-      ),
-      LedgerTransaction(
-        id: 'demo-t4',
-        customerId: c1.id,
-        type: TransactionType.debt,
-        amount: 620,
-        createdAt: ago(days: 1, hours: 4),
-        note: 'Взял дополнительно',
-      ),
-      // Дилором — средний/крупный долг, аккуратно возвращает
-      LedgerTransaction(
-        id: 'demo-t5',
-        customerId: c2.id,
-        type: TransactionType.debt,
-        amount: 1120,
-        createdAt: ago(days: 18),
-      ),
-      LedgerTransaction(
-        id: 'demo-t6',
-        customerId: c2.id,
-        type: TransactionType.payment,
-        amount: 420,
-        createdAt: ago(days: 5, hours: 6),
-        note: 'Оплата наличными',
-      ),
-      LedgerTransaction(
-        id: 'demo-t7',
-        customerId: c2.id,
-        type: TransactionType.debt,
-        amount: 540,
-        createdAt: ago(days: 2, hours: 2),
-      ),
-      // Рустам — без адреса
-      LedgerTransaction(
-        id: 'demo-t8',
-        customerId: c3.id,
-        type: TransactionType.debt,
-        amount: 850,
-        createdAt: ago(days: 4, hours: 5),
-      ),
-      LedgerTransaction(
-        id: 'demo-t9',
-        customerId: c3.id,
-        type: TransactionType.payment,
-        amount: 200,
-        createdAt: ago(days: 0, hours: 3, minutes: 20),
-      ),
-      // Замира — полностью погашенный долг (пример архива закрытых)
-      LedgerTransaction(
-        id: 'demo-t10',
-        customerId: c4.id,
-        type: TransactionType.debt,
-        amount: 760,
-        createdAt: ago(days: 12),
-      ),
-      LedgerTransaction(
-        id: 'demo-t11',
-        customerId: c4.id,
-        type: TransactionType.payment,
-        amount: 760,
-        createdAt: ago(days: 3, hours: 1),
-        note: 'Закрыто полностью',
-      ),
-      // Бахтиёр — закрыл первый долг, потом снова взял (всё в одном архиве!)
-      LedgerTransaction(
-        id: 'demo-t12',
-        customerId: c5.id,
-        type: TransactionType.debt,
-        amount: 500,
-        createdAt: ago(days: 28),
-      ),
-      LedgerTransaction(
-        id: 'demo-t13',
-        customerId: c5.id,
-        type: TransactionType.payment,
-        amount: 500,
-        createdAt: ago(days: 19),
-        note: 'Вернул всё',
-      ),
-      LedgerTransaction(
-        id: 'demo-t14',
-        customerId: c5.id,
-        type: TransactionType.debt,
-        amount: 340,
-        createdAt: ago(days: 0, hours: 1, minutes: 45),
-      ),
-      // Собир — полностью погашенный
-      LedgerTransaction(
-        id: 'demo-t15',
-        customerId: c6.id,
-        type: TransactionType.debt,
-        amount: 430,
-        createdAt: ago(days: 5),
-      ),
-      LedgerTransaction(
-        id: 'demo-t16',
-        customerId: c6.id,
-        type: TransactionType.payment,
-        amount: 430,
-        createdAt: ago(days: 0, hours: 6),
-        note: 'Погасил целиком',
-      ),
-    ];
   }
 }

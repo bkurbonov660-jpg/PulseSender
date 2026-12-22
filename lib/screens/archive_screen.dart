@@ -39,80 +39,101 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     final filter = store.archiveFilter;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Архив')),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-            child: Column(
-              children: [
-                TextField(
-                  controller: _searchCtrl,
-                  onChanged: store.setArchiveSearch,
-                  style: TextStyle(color: p.ink, fontSize: 13.5),
-                  decoration: InputDecoration(
-                    hintText: 'Поиск по архиву',
-                    prefixIcon: Icon(Icons.search_rounded, size: 18, color: p.inkSecondary),
-                    prefixIconConstraints: const BoxConstraints(minWidth: 38, minHeight: 36),
-                    suffixIcon: store.archiveSearch.isNotEmpty
-                        ? IconButton(
-                            visualDensity: VisualDensity.compact,
-                            onPressed: () {
-                              _searchCtrl.clear();
-                              store.setArchiveSearch('');
-                            },
-                            icon: Icon(Icons.close_rounded, size: 16, color: p.inkSecondary),
-                          )
-                        : null,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 30,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    children: ArchiveFilter.values.map((f) {
-                      final selected = filter == f;
-                      final shortLabel = switch (f) {
-                        ArchiveFilter.all => 'Все',
-                        ArchiveFilter.debt => 'Выдано',
-                        ArchiveFilter.payment => 'Погашено',
-                        ArchiveFilter.closedClients => 'Закрытые',
-                      };
-                      return GestureDetector(
-                        onTap: () => store.setArchiveFilter(f),
-                        child: Container(
-                          margin: const EdgeInsets.only(right: 6),
-                          padding: const EdgeInsets.symmetric(horizontal: 11),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: selected ? p.brand : p.surface,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: selected ? p.brand : p.hairline),
-                          ),
-                          child: Text(
-                            shortLabel,
-                            style: TextStyle(
-                              color: selected ? p.brandOn : p.inkSecondary,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                ),
+      appBar: AppBar(
+        title: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Архив'),
+            SizedBox(width: 8),
+            HelpHintButton(
+              size: 20,
+              title: 'Как работает архив',
+              tips: [
+                '«Закрытые» — клиенты, которые полностью погасили долг (остаток = 0).',
+                '«Все операции», «Выдано», «Погашено» — хронологическая лента по дням.',
+                'Нажмите на любого клиента, чтобы посмотреть историю или записать новый долг.',
               ],
             ),
+          ],
+        ),
+      ),
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 880),
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                child: Column(
+                  children: [
+                    TextField(
+                      controller: _searchCtrl,
+                      onChanged: store.setArchiveSearch,
+                      style: TextStyle(color: p.ink, fontSize: 13.5),
+                      decoration: InputDecoration(
+                        hintText: 'Поиск по архиву',
+                        prefixIcon: Icon(Icons.search_rounded, size: 18, color: p.inkSecondary),
+                        prefixIconConstraints: const BoxConstraints(minWidth: 38, minHeight: 36),
+                        suffixIcon: store.archiveSearch.isNotEmpty
+                            ? IconButton(
+                                visualDensity: VisualDensity.compact,
+                                onPressed: () {
+                                  _searchCtrl.clear();
+                                  store.setArchiveSearch('');
+                                },
+                                icon: Icon(Icons.close_rounded, size: 16, color: p.inkSecondary),
+                              )
+                            : null,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 30,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        children: ArchiveFilter.values.map((f) {
+                          final selected = filter == f;
+                          final label = f == ArchiveFilter.closedClients
+                              ? 'Закрытые ${store.closedCustomersCount}'
+                              : (f == ArchiveFilter.all ? 'Все' : f.label);
+                          return GestureDetector(
+                            onTap: () => store.setArchiveFilter(f),
+                            child: Container(
+                              margin: const EdgeInsets.only(right: 6),
+                              padding: const EdgeInsets.symmetric(horizontal: 11),
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: selected ? p.brand : p.surface,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: selected ? p.brand : p.hairline),
+                              ),
+                              child: Text(
+                                label,
+                                style: TextStyle(
+                                  color: selected ? p.brandOn : p.inkSecondary,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  fontFeatures: HisoblyTheme.tabular,
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              Expanded(
+                child: filter == ArchiveFilter.closedClients
+                    ? _buildClosed(context, store, currency)
+                    : _buildFeed(context, store, currency),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-          Expanded(
-            child: filter == ArchiveFilter.closedClients
-                ? _buildClosed(context, store, currency)
-                : _buildFeed(context, store, currency),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -121,7 +142,11 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     final p = context.palette;
     final closed = store.filteredClosedClients;
     if (closed.isEmpty) {
-      return const EmptyStateBlock(icon: Icons.verified_outlined, title: 'Нет закрытых клиентов');
+      return const EmptyStateBlock(
+        icon: Icons.verified_outlined,
+        title: 'Закрытых клиентов пока нет',
+        subtitle: 'Когда клиент полностью погасит долг, его карточка перейдёт сюда.',
+      );
     }
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
@@ -134,11 +159,11 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
                 InkWell(
                   onTap: () => _openCustomer(context, closed[i].customer),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                     child: Row(
                       children: [
-                        CustomerMonogram(name: closed[i].customer.name, size: 34, isClosed: true),
-                        const SizedBox(width: 10),
+                        CustomerMonogram(name: closed[i].customer.name, size: 36, isClosed: true),
+                        const SizedBox(width: 11),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -148,18 +173,18 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
                                 style: TextStyle(color: p.ink, fontSize: 14, fontWeight: FontWeight.w700),
                               ),
                               Text(
-                                'Закрыт ${MoneyFmt.dateRu(closed[i].lastPaymentAt ?? closed[i].lastActivityAt)} · ${closed[i].totalOperations} опер.',
-                                style: TextStyle(color: p.inkSecondary, fontSize: 11.5),
+                                'Закрыт ${MoneyFmt.dateRu(closed[i].lastPaymentAt ?? closed[i].lastActivityAt)} · оборот ${MoneyFmt.format(closed[i].totalDebt, currency)}',
+                                style: TextStyle(color: p.inkSecondary, fontSize: 11.5, fontFeatures: HisoblyTheme.tabular),
                               ),
                             ],
                           ),
                         ),
-                        StatusPill(label: '0 ${currency.symbol}', color: p.paid, background: p.paidSoft),
+                        StatusPill(label: 'Закрыто', color: p.paid, background: p.paidSoft, icon: Icons.check_rounded),
                       ],
                     ),
                   ),
                 ),
-                if (i < closed.length - 1) Divider(color: p.hairline, indent: 56),
+                if (i < closed.length - 1) Divider(color: p.hairline, indent: 60),
               ],
             ],
           ),

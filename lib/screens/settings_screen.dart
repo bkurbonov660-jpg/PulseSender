@@ -19,7 +19,6 @@ class SettingsScreen extends StatelessWidget {
         actions: [
           TextButton(onPressed: () => Navigator.of(d).pop(), child: const Text('Отмена')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: context.palette.brand),
             onPressed: () async {
               await store.setShopName(ctrl.text);
               if (d.mounted) Navigator.of(d).pop();
@@ -34,40 +33,33 @@ class SettingsScreen extends StatelessWidget {
 
   Future<void> _pickCurrency(BuildContext context) async {
     final p = context.palette;
-    await showModalBottomSheet<void>(
+    await showDialog<void>(
       context: context,
-      constraints: const BoxConstraints(maxWidth: 420),
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        decoration: BoxDecoration(
-          color: p.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
-          border: Border(top: BorderSide(color: p.hairline)),
-        ),
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 18),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
-              child: Text('Валюта', style: TextStyle(color: p.ink, fontSize: 16, fontWeight: FontWeight.w700)),
-            ),
-            ...CurrencyOption.values.map((c) {
+      builder: (ctx) => AlertDialog(
+        title: const Text('Валюта'),
+        contentPadding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+        content: SizedBox(
+          width: 340,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: CurrencyOption.values.map((c) {
               final sel = store.currency == c;
               return ListTile(
                 dense: true,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 tileColor: sel ? p.brandSoft : Colors.transparent,
-                title: Text('${c.code} (${c.symbol}) — ${c.fullName}', style: TextStyle(color: sel ? p.brand : p.ink, fontSize: 13.5, fontWeight: sel ? FontWeight.w700 : FontWeight.w500)),
+                title: Text(
+                  '${c.code} (${c.symbol}) — ${c.fullName}',
+                  style: TextStyle(color: sel ? p.brand : p.ink, fontSize: 13.5, fontWeight: sel ? FontWeight.w700 : FontWeight.w500),
+                ),
                 trailing: sel ? Icon(Icons.check_rounded, size: 18, color: p.brand) : null,
                 onTap: () async {
                   await store.setCurrency(c);
                   if (ctx.mounted) Navigator.of(ctx).pop();
                 },
               );
-            }),
-          ],
+            }).toList(),
+          ),
         ),
       ),
     );
@@ -76,40 +68,33 @@ class SettingsScreen extends StatelessWidget {
   Future<void> _pickThreshold(BuildContext context) async {
     final p = context.palette;
     const opts = <double>[500, 1000, 2000, 5000, 10000];
-    await showModalBottomSheet<void>(
+    await showDialog<void>(
       context: context,
-      constraints: const BoxConstraints(maxWidth: 420),
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        decoration: BoxDecoration(
-          color: p.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
-          border: Border(top: BorderSide(color: p.hairline)),
-        ),
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 18),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
-              child: Text('Крупный долг (фильтр)', style: TextStyle(color: p.ink, fontSize: 16, fontWeight: FontWeight.w700)),
-            ),
-            ...opts.map((v) {
+      builder: (ctx) => AlertDialog(
+        title: const Text('Крупный долг (фильтр)'),
+        contentPadding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+        content: SizedBox(
+          width: 300,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: opts.map((v) {
               final sel = (store.largeDebtThreshold - v).abs() < 0.01;
               return ListTile(
                 dense: true,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 tileColor: sel ? p.brandSoft : Colors.transparent,
-                title: Text('от ${MoneyFmt.format(v, store.currency)}', style: TextStyle(color: sel ? p.brand : p.ink, fontSize: 13.5, fontWeight: sel ? FontWeight.w700 : FontWeight.w500, fontFeatures: HisoblyTheme.tabular)),
+                title: Text(
+                  'от ${MoneyFmt.format(v, store.currency)}',
+                  style: TextStyle(color: sel ? p.brand : p.ink, fontSize: 13.5, fontWeight: sel ? FontWeight.w700 : FontWeight.w500, fontFeatures: HisoblyTheme.tabular),
+                ),
                 trailing: sel ? Icon(Icons.check_rounded, size: 18, color: p.brand) : null,
                 onTap: () async {
                   await store.setLargeDebtThreshold(v);
                   if (ctx.mounted) Navigator.of(ctx).pop();
                 },
               );
-            }),
-          ],
+            }).toList(),
+          ),
         ),
       ),
     );
@@ -124,9 +109,9 @@ class SettingsScreen extends StatelessWidget {
       body: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
+          constraints: const BoxConstraints(maxWidth: 580),
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
             children: [
               LedgerCard(
                 padding: EdgeInsets.zero,
@@ -155,19 +140,15 @@ class SettingsScreen extends StatelessWidget {
                 child: Column(
                   children: [
                     _Row(
-                      icon: Icons.restart_alt_rounded,
-                      title: 'Загрузить демо-данные',
-                      onTap: () async {
-                        await store.restoreDemoData();
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Демо-данные загружены')));
-                        }
-                      },
+                      icon: Icons.help_outline_rounded,
+                      title: 'Инструкция по приложению',
+                      value: 'Телефон и ПК',
+                      onTap: () => showFullGuideDialog(context),
                     ),
                     Divider(color: p.hairline, indent: 48),
                     _Row(
                       icon: Icons.delete_sweep_outlined,
-                      title: 'Очистить всё',
+                      title: 'Очистить всю книгу',
                       color: p.debt,
                       onTap: () async {
                         final ok = await showDialog<bool>(
@@ -194,7 +175,7 @@ class SettingsScreen extends StatelessWidget {
               const SizedBox(height: 16),
               Center(
                 child: Text(
-                  'Hisobly v1.0 · ${store.customers.length} кл. · ${store.transactions.length} опер.',
+                  'Hisobly v1.1 · ${store.customers.length} кл. · ${store.transactions.length} опер.',
                   style: TextStyle(color: p.inkTertiary, fontSize: 11.5, fontFeatures: HisoblyTheme.tabular),
                 ),
               ),

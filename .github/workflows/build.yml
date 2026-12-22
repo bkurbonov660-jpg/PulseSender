@@ -59,7 +59,7 @@ jobs:
 
       - name: Bump version
         run: |
-          sed -i "s/^version: .*/version: 1.0.${{ github.run_number }}+${{ github.run_number }}/" pubspec.yaml
+          sed -i "s/^version: .*/version: 1.1.${{ github.run_number }}+${{ github.run_number }}/" pubspec.yaml
 
       - name: Build Android APK (arm64)
         run: flutter build apk --release --split-per-abi --target-platform android-arm64
@@ -69,7 +69,7 @@ jobs:
           set -e
           mkdir -p out-android
           APK=$(ls build/app/outputs/flutter-apk/*arm64-v8a*release*.apk | head -n 1)
-          cp "$APK" "out-android/Hisobly-Android-v1.0.${{ github.run_number }}.apk"
+          cp "$APK" "out-android/Hisobly-Android-v1.1.${{ github.run_number }}.apk"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -97,7 +97,7 @@ jobs:
       - name: Bump version
         shell: bash
         run: |
-          sed -i "s/^version: .*/version: 1.0.${{ github.run_number }}+${{ github.run_number }}/" pubspec.yaml
+          sed -i "s/^version: .*/version: 1.1.${{ github.run_number }}+${{ github.run_number }}/" pubspec.yaml
 
       - name: Build Windows Release
         run: flutter build windows --release
@@ -107,7 +107,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path out-windows | Out-Null
           Compress-Archive -Path "build\windows\x64\runner\Release\*" `
-            -DestinationPath "out-windows\Hisobly-Windows-v1.0.${{ github.run_number }}.zip" -Force
+            -DestinationPath "out-windows\Hisobly-Windows-v1.1.${{ github.run_number }}.zip" -Force
 
       - uses: actions/upload-artifact@v4
         with:
@@ -134,17 +134,18 @@ jobs:
           cd release-files
           sha256sum * > SHA256SUMS.txt
           printf '%s\n' \
-            "Hisobly v1.0.${{ github.run_number }} — классическая книга долгов для магазинов (Android + Windows ПК):" \
-            "- Компактный классический дизайн без лишнего текста" \
-            "- Единый архив каждого клиента с датой, временем и пересчётом остатка" \
-            "- Добавление долга: имя и сумма обязательны, телефон и адрес — необязательно" \
-            "- Фильтры и сортировка: кто должен больше всех, крупные долги, погашенные, поиск" \
+            "Hisobly v1.1.${{ github.run_number }} — классическая книга долгов (Android + Windows ПК):" \
+            "- Чистый запуск без демо-данных" \
+            "- Защита от переплаты: нельзя погасить больше остатка долга; закрытый клиент сразу уходит в Архив" \
+            "- Отчёты за Неделю, Месяц и Год с графиком и таблицей" \
+            "- Успокаивающая классическая палитра и аккуратный ПК-интерфейс" \
+            "- Встроенная инструкция и подсказки «?» на телефоне и ПК" \
             "- Для Windows ПК: распакуйте ZIP и запустите hisobly.exe" > NOTES.md
 
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: Hisobly v1.0 — сборка ${{ github.run_number }} (Android + PC)
+          tag_name: v1.1.${{ github.run_number }}
+          name: Hisobly v1.1 — сборка ${{ github.run_number }} (Android + PC)
           body_path: release-files/NOTES.md
           files: |
             release-files/Hisobly-Android-*.apk

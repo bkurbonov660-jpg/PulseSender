@@ -3,10 +3,10 @@ import 'package:intl/intl.dart';
 enum TransactionType { debt, payment }
 
 enum CustomerFilter {
-  all('Все'),
   active('Должны'),
+  all('Все'),
   large('Крупные'),
-  closed('Погашено'),
+  closed('Архив'),
   recent7d('За 7 дней');
 
   const CustomerFilter(this.label);
@@ -26,12 +26,21 @@ enum CustomerSort {
 }
 
 enum ArchiveFilter {
+  closedClients('Закрытые'),
   all('Все операции'),
   debt('Выдано'),
-  payment('Погашено'),
-  closedClients('Закрытые клиенты');
+  payment('Погашено');
 
   const ArchiveFilter(this.label);
+  final String label;
+}
+
+enum ReportPeriod {
+  week('Неделя'),
+  month('Месяц'),
+  year('Год');
+
+  const ReportPeriod(this.label);
   final String label;
 }
 
@@ -201,8 +210,53 @@ class CustomerSummary {
   int get totalOperations => debtCount + paymentCount;
   bool get isActiveDebtor => balance > 0.009;
   bool get isClosed => balance <= 0.009 && debtCount > 0;
-  bool get isAdvance => balance < -0.009;
   double get repaidRatio => totalDebt > 0 ? (totalPaid / totalDebt).clamp(0.0, 1.0) : 0.0;
+}
+
+class PeriodBucket {
+  final String shortLabel;
+  final String fullLabel;
+  final double issued;
+  final double repaid;
+  final int debtCount;
+  final int paymentCount;
+
+  const PeriodBucket({
+    required this.shortLabel,
+    required this.fullLabel,
+    required this.issued,
+    required this.repaid,
+    required this.debtCount,
+    required this.paymentCount,
+  });
+
+  double get net => issued - repaid;
+  bool get hasActivity => issued > 0 || repaid > 0;
+}
+
+class PeriodReport {
+  final ReportPeriod period;
+  final String title;
+  final double totalIssued;
+  final double totalRepaid;
+  final int debtCount;
+  final int paymentCount;
+  final List<PeriodBucket> buckets;
+
+  const PeriodReport({
+    required this.period,
+    required this.title,
+    required this.totalIssued,
+    required this.totalRepaid,
+    required this.debtCount,
+    required this.paymentCount,
+    required this.buckets,
+  });
+
+  double get net => totalIssued - totalRepaid;
+  double get repaidRatio =>
+      totalIssued > 0 ? (totalRepaid / totalIssued).clamp(0.0, 1.0) : 0.0;
+  int get totalOperations => debtCount + paymentCount;
 }
 
 class MoneyFmt {
@@ -224,6 +278,13 @@ class MoneyFmt {
     return formatter.format(absVal).replaceAll(',', ' ').replaceAll('\u00A0', ' ');
   }
 
+  static String inputNumber(double amount) {
+    if ((amount - amount.roundToDouble()).abs() <= 0.009) {
+      return amount.round().toString();
+    }
+    return amount.toStringAsFixed(2);
+  }
+
   static String dateRu(DateTime dt) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -235,11 +296,6 @@ class MoneyFmt {
       return DateFormat('d MMMM', 'ru_RU').format(dt);
     }
     return DateFormat('d MMM yyyy', 'ru_RU').format(dt);
-  }
-
-  static String dateTimeRu(DateTime dt) {
-    final time = DateFormat('HH:mm').format(dt);
-    return '${dateRu(dt)}, $time';
   }
 
   static String fullDateTimeRu(DateTime dt) {

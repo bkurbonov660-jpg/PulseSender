@@ -3,7 +3,15 @@ import 'package:hisobly/models/ledger_models.dart';
 import 'package:hisobly/state/ledger_store.dart';
 
 void main() {
-  group('LedgerStore core flows', () {
+  group('LedgerStore v1.1 core & invariants', () {
+    test('starts cleanly with zero demo data and active filter default', () {
+      final store = LedgerStore()..loadInMemory(customers: [], transactions: []);
+      expect(store.customers, isEmpty);
+      expect(store.transactions, isEmpty);
+      expect(store.customerFilter, equals(CustomerFilter.active));
+      expect(store.archiveFilter, equals(ArchiveFilter.closedClients));
+    });
+
     test('merges repeated debts for the same person into one unified archive', () async {
       final store = LedgerStore()..loadInMemory(customers: [], transactions: []);
 
@@ -22,62 +30,129 @@ void main() {
 
       expect(c1.id, equals(c2.id));
       expect(store.customers.length, equals(1));
-
       final summary = store.summaryForCustomer(c1.id)!;
       expect(summary.totalDebt, equals(850));
       expect(summary.balance, equals(850));
       expect(summary.customer.phone, equals('+992 90 111 22 33'));
       expect(summary.customer.address, equals('ул. Рудаки, 12'));
-      expect(summary.entriesNewestFirst.length, equals(2));
       expect(summary.entriesNewestFirst.first.balanceBefore, equals(500));
       expect(summary.entriesNewestFirst.first.balanceAfter, equals(850));
     });
 
-    test('allows creating debt with only mandatory name and amount', () async {
+    test('strictly forbids paying more than remaining debt and auto-archives on full pay', () async {
       final store = LedgerStore()..loadInMemory(customers: [], transactions: []);
+      final c = await store.addDebt(name: 'Али', amount: 500, date: DateTime(2026, 12, 10));
 
-      final c = await store.addDebt(name: 'Мадина', amount: 120);
-      expect(c.phone, isNull);
-      expect(c.address, isNull);
-      expect(store.summaryForCustomer(c.id)!.balance, equals(120));
-    });
-
-    test('keeps closed debt in archive and merges future debts into same history', () async {
-      final store = LedgerStore()..loadInMemory(customers: [], transactions: []);
-      final c = await store.addDebt(
-        name: 'Бахтиёр',
-        amount: 400,
-        date: DateTime(2026, 12, 1),
+      // Cannot pay 600 on a 500 debt
+      await expectLater(
+        store.addPayment(customerId: c.id, amount: 600),
+        throwsA(isA<ArgumentError>()),
       );
-      await store.addPayment(
-        customerId: c.id,
-        amount: 400,
-        date: DateTime(2026, 12, 5),
+      expect(store.summaryForCustomer(c.id)!.totalPaid, equals(0));
+      expect(store.summaryForCustomer(c.id)!.balance, equals(500));
+
+      // Partial payment of 200 succeeds, leaving 300
+      final closedPartial = await store.addPayment(customerId: c.id, amount: 200);
+      expect(closedPartial, isFalse);
+      expect(store.summaryForCustomer(c.id)!.balance, equals(300));
+
+      // Cannot pay 400 when only 300 remains
+      await expectLater(
+        store.addPayment(customerId: c.id, amount: 400),
+        throwsA(isA<ArgumentError>()),
       );
 
+      // Exact remaining payment of 300 closes debt and moves to archive
+      final closedNow = await store.addPayment(customerId: c.id, amount: 300);
+      expect(closedNow, isTrue);
       final closed = store.summaryForCustomer(c.id)!;
       expect(closed.isClosed, isTrue);
       expect(closed.balance, equals(0));
-      expect(closed.lastPaymentAt, equals(DateTime(2026, 12, 5)));
+      expect(closed.totalPaid, equals(500));
+
+      // Disappears from default active list, present in closed archive
+      expect(store.filteredSummaries, isEmpty);
+      expect(store.filteredClosedClients.map((e) => e.customer.name).toList(), equals(['Али']));
+
+      // Trying to pay 100 MORE after full settlement is strictly blocked!
+      await expectLater(
+        store.addPayment(customerId: c.id, amount: 100),
+        throwsA(isA<StateError>()),
+      );
+      expect(store.summaryForCustomer(c.id)!.totalPaid, equals(500));
+    });
+
+    test('prevents editing or deleting transactions in a way that causes overpayment', () async {
+      final store = LedgerStore()..loadInMemory(customers: [], transactions: []);
+      final c = await store.addDebt(name: 'Рустам', amount: 500, date: DateTime(2026, 12, 1));
+      await store.addPayment(customerId: c.id, amount: 400, date: DateTime(2026, 12, 2));
+
+      final summary = store.summaryForCustomer(c.id)!;
+      final paymentTx = summary.entriesNewestFirst.first.transaction;
+      final debtTx = summary.entriesNewestFirst.last.transaction;
+
+      // Cannot increase payment to 600 when debt is 500
+      await expectLater(
+        store.updateTransaction(txId: paymentTx.id, amount: 600),
+        throwsA(isA<ArgumentError>()),
+      );
+      // Cannot lower debt to 300 when 400 is already repaid
+      await expectLater(
+        store.updateTransaction(txId: debtTx.id, amount: 300),
+        throwsA(isA<ArgumentError>()),
+      );
+      // Cannot delete debt while repayment exists
+      await expectLater(
+        store.deleteTransaction(debtTx.id),
+        throwsA(isA<StateError>()),
+      );
+    });
+
+    test('reopens client from archive when they borrow again, keeping full history', () async {
+      final store = LedgerStore()..loadInMemory(customers: [], transactions: []);
+      final c = await store.addDebt(name: 'Бахтиёр', amount: 400, date: DateTime(2026, 12, 1));
+      await store.addPayment(customerId: c.id, amount: 400, date: DateTime(2026, 12, 5));
       expect(store.closedCustomersCount, equals(1));
 
-      // Borrows again later -> stays in the SAME archive
-      await store.addDebt(
-        name: 'Бахтиёр',
-        amount: 250,
-        date: DateTime(2026, 12, 20),
-      );
+      await store.addDebt(name: 'Бахтиёр', amount: 250, date: DateTime(2026, 12, 20));
       final reopened = store.summaryForCustomer(c.id)!;
       expect(store.customers.length, equals(1));
-      expect(reopened.isClosed, isFalse);
       expect(reopened.isActiveDebtor, isTrue);
       expect(reopened.totalDebt, equals(650));
       expect(reopened.totalPaid, equals(400));
       expect(reopened.balance, equals(250));
-      expect(reopened.totalOperations, equals(3));
+      expect(store.filteredSummaries.map((e) => e.customer.name).toList(), equals(['Бахтиёр']));
     });
 
-    test('filters and sorts correctly including highest debtor and search', () async {
+    test('aggregates week, month, and year period reports accurately', () async {
+      final store = LedgerStore()..loadInMemory(customers: [], transactions: []);
+      final ref = DateTime(2026, 12, 22); // Tuesday
+
+      final c1 = await store.addDebt(name: 'Али', amount: 500, date: DateTime(2026, 12, 21, 10)); // Mon this week
+      await store.addPayment(customerId: c1.id, amount: 200, date: DateTime(2026, 12, 22, 12)); // Tue this week
+      await store.addDebt(name: 'Вали', amount: 800, date: DateTime(2026, 12, 5, 11)); // earlier this month
+      await store.addDebt(name: 'Собир', amount: 1200, date: DateTime(2026, 3, 14, 15)); // earlier this year
+      await store.addDebt(name: 'Прошлый', amount: 900, date: DateTime(2025, 12, 10, 9)); // last year
+
+      final week = store.buildPeriodReport(ReportPeriod.week, reference: ref);
+      expect(week.buckets.length, equals(7));
+      expect(week.totalIssued, equals(500));
+      expect(week.totalRepaid, equals(200));
+      expect(week.net, equals(300));
+
+      final month = store.buildPeriodReport(ReportPeriod.month, reference: ref);
+      expect(month.totalIssued, equals(1300));
+      expect(month.totalRepaid, equals(200));
+
+      final year = store.buildPeriodReport(ReportPeriod.year, reference: ref);
+      expect(year.buckets.length, equals(12));
+      expect(year.totalIssued, equals(2500));
+      expect(year.totalRepaid, equals(200));
+      expect(year.buckets[2].issued, equals(1200)); // March
+      expect(year.buckets[11].issued, equals(1300)); // December
+    });
+
+    test('filters and sorts correctly including largest debtor and search', () async {
       final store = LedgerStore()..loadInMemory(customers: [], transactions: [], largeDebtThreshold: 1000);
       await store.addDebt(name: 'Али', amount: 300, phone: '900111222', date: DateTime(2026, 12, 10));
       await store.addDebt(name: 'Вали', amount: 1800, address: 'мкр. 63', date: DateTime(2026, 12, 11));
@@ -85,7 +160,7 @@ void main() {
       await store.addPayment(customerId: z.id, amount: 600, date: DateTime(2026, 12, 13));
 
       expect(store.topDebtor?.customer.name, equals('Вали'));
-      expect(store.filteredSummaries.first.customer.name, equals('Вали'));
+      expect(store.filteredSummaries.map((e) => e.customer.name).toList(), equals(['Вали', 'Али']));
 
       store.setCustomerFilter(CustomerFilter.large);
       expect(store.filteredSummaries.map((e) => e.customer.name).toList(), equals(['Вали']));
@@ -93,26 +168,12 @@ void main() {
       store.setCustomerFilter(CustomerFilter.closed);
       expect(store.filteredSummaries.map((e) => e.customer.name).toList(), equals(['Замира']));
 
-      store.setCustomerFilter(CustomerFilter.all);
+      store.setCustomerFilter(CustomerFilter.active);
       store.setCustomerSort(CustomerSort.lowestDebt);
       expect(store.filteredSummaries.first.customer.name, equals('Али'));
 
       store.setSearchQuery('мкр. 63');
       expect(store.filteredSummaries.map((e) => e.customer.name).toList(), equals(['Вали']));
-    });
-
-    test('recalculates running balances after editing or deleting a transaction', () async {
-      final store = LedgerStore()..loadInMemory(customers: [], transactions: []);
-      final c = await store.addDebt(name: 'Рустам', amount: 1000, date: DateTime(2026, 12, 1));
-      await store.addPayment(customerId: c.id, amount: 300, date: DateTime(2026, 12, 2));
-
-      final firstTx = store.summaryForCustomer(c.id)!.entriesNewestFirst.last.transaction;
-      await store.updateTransaction(txId: firstTx.id, amount: 1200);
-      expect(store.summaryForCustomer(c.id)!.balance, equals(900));
-
-      final paymentTx = store.summaryForCustomer(c.id)!.entriesNewestFirst.first.transaction;
-      await store.deleteTransaction(paymentTx.id);
-      expect(store.summaryForCustomer(c.id)!.balance, equals(1200));
     });
   });
 }

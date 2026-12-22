@@ -9,6 +9,7 @@ class HisoblyPalette extends ThemeExtension<HisoblyPalette> {
   final Color inkSecondary;
   final Color inkTertiary;
   final Color brand;
+  final Color brandHover;
   final Color brandSoft;
   final Color brandOn;
   final Color debt;
@@ -27,6 +28,7 @@ class HisoblyPalette extends ThemeExtension<HisoblyPalette> {
     required this.inkSecondary,
     required this.inkTertiary,
     required this.brand,
+    required this.brandHover,
     required this.brandSoft,
     required this.brandOn,
     required this.debt,
@@ -37,44 +39,46 @@ class HisoblyPalette extends ThemeExtension<HisoblyPalette> {
     required this.brassSoft,
   });
 
-  /// Classic neutral banking palette (light)
+  /// Classic soothing porcelain & steel-navy palette (easy on the eyes)
   static const light = HisoblyPalette(
-    canvas: Color(0xFFF5F6F8),
-    surface: Color(0xFFFFFFFF),
-    surfaceMuted: Color(0xFFEEF0F4),
-    hairline: Color(0xFFE2E6EC),
-    ink: Color(0xFF111827),
-    inkSecondary: Color(0xFF6B7280),
-    inkTertiary: Color(0xFF9CA3AF),
-    brand: Color(0xFF1B365D),
-    brandSoft: Color(0xFFECF1F7),
+    canvas: Color(0xFFF3F4F6),
+    surface: Color(0xFFFCFDFE),
+    surfaceMuted: Color(0xFFECEFF3),
+    hairline: Color(0xFFDDE2E8),
+    ink: Color(0xFF1F2933),
+    inkSecondary: Color(0xFF5E6A77),
+    inkTertiary: Color(0xFF8C96A2),
+    brand: Color(0xFF2B4C7E),
+    brandHover: Color(0xFF233E68),
+    brandSoft: Color(0xFFEDF2F8),
     brandOn: Color(0xFFFFFFFF),
-    debt: Color(0xFFC2352B),
-    debtSoft: Color(0xFFFDF2F1),
-    paid: Color(0xFF157F3C),
-    paidSoft: Color(0xFFEFFAF3),
-    brass: Color(0xFF9A6700),
-    brassSoft: Color(0xFFFFF8E6),
+    debt: Color(0xFFB63E34),
+    debtSoft: Color(0xFFFBEEEC),
+    paid: Color(0xFF1F7A52),
+    paidSoft: Color(0xFFEAF5EF),
+    brass: Color(0xFF9A6D1F),
+    brassSoft: Color(0xFFFAF3E3),
   );
 
-  /// Classic dark neutral palette
+  /// Classic calm slate dark mode (no harsh pure-black glare)
   static const dark = HisoblyPalette(
-    canvas: Color(0xFF0D1117),
-    surface: Color(0xFF161B22),
-    surfaceMuted: Color(0xFF21262D),
-    hairline: Color(0xFF30363D),
-    ink: Color(0xFFF0F6FC),
-    inkSecondary: Color(0xFF8B949E),
-    inkTertiary: Color(0xFF6E7681),
-    brand: Color(0xFF60A5FA),
-    brandSoft: Color(0xFF17253B),
-    brandOn: Color(0xFF0A1424),
-    debt: Color(0xFFF87171),
-    debtSoft: Color(0xFF2D1919),
-    paid: Color(0xFF4ADE80),
-    paidSoft: Color(0xFF12281C),
-    brass: Color(0xFFFBBF24),
-    brassSoft: Color(0xFF2C2311),
+    canvas: Color(0xFF11151B),
+    surface: Color(0xFF1A2029),
+    surfaceMuted: Color(0xFF242B36),
+    hairline: Color(0xFF2E3744),
+    ink: Color(0xFFE6EAF0),
+    inkSecondary: Color(0xFF9AA5B4),
+    inkTertiary: Color(0xFF6E7A89),
+    brand: Color(0xFF6B9AD4),
+    brandHover: Color(0xFF82ACE0),
+    brandSoft: Color(0xFF1D2C40),
+    brandOn: Color(0xFF0E1621),
+    debt: Color(0xFFEA786E),
+    debtSoft: Color(0xFF331F1E),
+    paid: Color(0xFF52C18B),
+    paidSoft: Color(0xFF162C22),
+    brass: Color(0xFFE3BA61),
+    brassSoft: Color(0xFF312816),
   );
 
   @override
@@ -87,6 +91,7 @@ class HisoblyPalette extends ThemeExtension<HisoblyPalette> {
     Color? inkSecondary,
     Color? inkTertiary,
     Color? brand,
+    Color? brandHover,
     Color? brandSoft,
     Color? brandOn,
     Color? debt,
@@ -105,6 +110,7 @@ class HisoblyPalette extends ThemeExtension<HisoblyPalette> {
       inkSecondary: inkSecondary ?? this.inkSecondary,
       inkTertiary: inkTertiary ?? this.inkTertiary,
       brand: brand ?? this.brand,
+      brandHover: brandHover ?? this.brandHover,
       brandSoft: brandSoft ?? this.brandSoft,
       brandOn: brandOn ?? this.brandOn,
       debt: debt ?? this.debt,
@@ -128,6 +134,7 @@ class HisoblyPalette extends ThemeExtension<HisoblyPalette> {
       inkSecondary: Color.lerp(inkSecondary, other.inkSecondary, t)!,
       inkTertiary: Color.lerp(inkTertiary, other.inkTertiary, t)!,
       brand: Color.lerp(brand, other.brand, t)!,
+      brandHover: Color.lerp(brandHover, other.brandHover, t)!,
       brandSoft: Color.lerp(brandSoft, other.brandSoft, t)!,
       brandOn: Color.lerp(brandOn, other.brandOn, t)!,
       debt: Color.lerp(debt, other.debt, t)!,
@@ -182,6 +189,32 @@ class HisoblyTheme {
         ),
         shape: Border(bottom: BorderSide(color: p.hairline, width: 1)),
       ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          elevation: 0,
+          backgroundColor: p.brand,
+          foregroundColor: p.brandOn,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          elevation: 0,
+          side: BorderSide(color: p.hairline),
+          foregroundColor: p.ink,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: p.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: p.hairline),
+        ),
+      ),
       dividerTheme: DividerThemeData(
         color: p.hairline,
         thickness: 1,
@@ -212,7 +245,11 @@ class HisoblyTheme {
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(color: p.debt, width: 1.2),
+          borderSide: BorderSide(color: p.debt, width: 1.3),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: p.debt, width: 1.5),
         ),
         hintStyle: TextStyle(color: p.inkTertiary, fontSize: 13.5),
         labelStyle: TextStyle(color: p.inkSecondary, fontSize: 13),

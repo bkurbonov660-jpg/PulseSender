@@ -65,7 +65,7 @@ class _AdaptiveShellState extends State<_AdaptiveShell> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isDesktop = constraints.maxWidth >= 840;
+        final isDesktop = constraints.maxWidth >= 860;
         final pages = [
           LedgerScreen(store: widget.store, isDesktop: isDesktop),
           ArchiveScreen(store: widget.store),
@@ -78,7 +78,7 @@ class _AdaptiveShellState extends State<_AdaptiveShell> {
             body: Row(
               children: [
                 Container(
-                  width: 204,
+                  width: 210,
                   decoration: BoxDecoration(
                     color: p.surface,
                     border: Border(right: BorderSide(color: p.hairline)),
@@ -112,21 +112,15 @@ class _AdaptiveShellState extends State<_AdaptiveShell> {
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         child: SizedBox(
-                          height: 38,
+                          height: 40,
                           child: FilledButton.icon(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: p.brand,
-                              foregroundColor: p.brandOn,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-                              textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-                            ),
                             onPressed: () => showAddDebtSheet(context, widget.store),
                             icon: const Icon(Icons.add_rounded, size: 18),
                             label: const Text('Новый долг'),
                           ),
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 14),
                       for (var i = 0; i < _navItems.length; i++)
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -162,9 +156,33 @@ class _AdaptiveShellState extends State<_AdaptiveShell> {
                         ),
                       const Spacer(),
                       Padding(
-                        padding: const EdgeInsets.all(14),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Material(
+                          color: Colors.transparent,
+                          borderRadius: BorderRadius.circular(9),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(9),
+                            onTap: () => showFullGuideDialog(context),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                              child: Row(
+                                children: [
+                                  Icon(Icons.help_outline_rounded, size: 19, color: p.inkSecondary),
+                                  const SizedBox(width: 10),
+                                  Text(
+                                    'Инструкция',
+                                    style: TextStyle(color: p.inkSecondary, fontSize: 13, fontWeight: FontWeight.w600),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 6, 14, 14),
                         child: Text(
-                          '${widget.store.customers.length} кл. · ${widget.store.transactions.length} опер.',
+                          '${widget.store.activeDebtorsCount} акт. · ${widget.store.closedCustomersCount} арх.',
                           style: TextStyle(color: p.inkTertiary, fontSize: 11, fontFeatures: HisoblyTheme.tabular),
                         ),
                       ),
